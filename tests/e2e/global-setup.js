@@ -24,11 +24,25 @@ async function saveSession(user, filename) {
   if (error) throw new Error(`global-setup: failed to sign in as ${user.email}: ${error.message}`);
   fs.mkdirSync(AUTH_DIR, { recursive: true });
   fs.writeFileSync(path.join(AUTH_DIR, filename), JSON.stringify(data.session));
+  return { client, userId: data.user.id };
+}
+
+// onboarding.spec.js flips the seeded athlete to onboarded=false and restores it in
+// afterEach. If a run is cancelled or crashes mid-spec that restore never runs, and every
+// later run starts with an athlete Layout redirects to /onboarding, failing nearly every
+// spec. The seed always creates the athlete onboarded, so put it back before the suite.
+async function ensureOnboarded({ client, userId }) {
+  const { error } = await client
+    .from('athlete_profiles')
+    .update({ onboarded: true })
+    .eq('user_id', userId)
+    .eq('onboarded', false);
+  if (error) throw new Error(`global-setup: failed to reset onboarded flag: ${error.message}`);
 }
 
 export default async function globalSetup() {
   loadEnvLocal();
-  await saveSession(ATHLETE, 'athlete.json');
+  await ensureOnboarded(await saveSession(ATHLETE, 'athlete.json'));
   await saveSession(ADMIN, 'admin.json');
   await saveSession(FREE, 'free.json');
 }
