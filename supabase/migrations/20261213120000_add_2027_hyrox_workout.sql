@@ -11,7 +11,7 @@ insert into public.exercises (
   physical_demand, requires_load, default_prescription_unit, notes,
   author_id, author_name, submission_status, rejection_reason,
   benchmark_pattern, benchmark_ratio, implement_count, dumbbell_substitutable,
-  created_at, updated_at
+  created_date, updated_date
 )
 select
   'EX02908', 'Walking Lunge', NULL, source, movement_category, body_region,
