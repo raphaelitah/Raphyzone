@@ -82,7 +82,8 @@ to verify plan-generation behavior, not as part of routine CI.
   entering a movement + weight for one pattern
 - `onboarding.spec.js` — the first-run wizard end to end; temporarily flips the seeded
   athlete's `onboarded` flag to false to drive it (Layout redirects any route to
-  `/onboarding` while it's unset) and restores the original profile row afterward
+  `/onboarding` while it's unset) and restores the original profile row afterward (`global-setup.js` also resets
+  `onboarded` to true before every run, in case a cancelled run skipped that restore)
 
 Add one spec file per flow area as coverage grows.
 
