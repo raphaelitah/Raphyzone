@@ -14,7 +14,7 @@ insert into public.exercises (
   created_at, updated_at
 )
 select
-  'EX02874', 'Walking Lunge', NULL, source, movement_category, body_region,
+  'EX02908', 'Walking Lunge', NULL, source, movement_category, body_region,
   movement_pattern, primary_muscle_group, secondary_muscle_group, equipment, equipment_tags,
   modality, laterality, compound_isolation, impact_level, technical_difficulty,
   physical_demand, requires_load, default_prescription_unit, notes,
@@ -23,7 +23,7 @@ select
   now(), now()
 from public.exercises src
 where src.exercise_code = 'EX01858'
-  and not exists (select 1 from public.exercises e where e.exercise_code = 'EX02874' or e.name = 'Walking Lunge');
+  and not exists (select 1 from public.exercises e where e.exercise_code = 'EX02908' or e.name = 'Walking Lunge');
 
 insert into workouts (workout_id, name, workout_category, workout_format, format_label, difficulty, est_duration_min, time_cap_sec, equipment, modality, ownership_type, status, notes) values
 ('W-HYROX2027-1797120000000', '2027', 'Full Body', 'for_time', 'For Time', 'advanced', 60, 3600,
@@ -39,7 +39,7 @@ insert into block_exercises (block_exercise_id, block_id, step_type, exercise_id
 ('BE-HYROX2027-3', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX02781', 'Wall Ball', 3, 'reps', '27', 'For Time'),
 ('BE-HYROX2027-4', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX01914', 'Run', 4, 'distance', '2000m', 'For Time'),
 ('BE-HYROX2027-5', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX00436', 'Burpee Broad Jump', 5, 'reps', '20', 'For Time'),
-('BE-HYROX2027-6', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX02874', 'Walking Lunge', 6, 'reps', '27', 'For Time'),
+('BE-HYROX2027-6', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX02908', 'Walking Lunge', 6, 'reps', '27', 'For Time'),
 ('BE-HYROX2027-7', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX01914', 'Run', 7, 'distance', '2000m', 'For Time'),
 ('BE-HYROX2027-8', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX01803', 'Push-Up', 8, 'reps', '20', 'For Time'),
 ('BE-HYROX2027-9', 'BLK-HYROX2027-1797120000000', 'exercise', 'EX00455', 'Butterfly Sit-Up', 9, 'reps', '27', 'For Time'),
