@@ -42,7 +42,7 @@ export default function CoreFinisherRunner({ finisher, onDone }) {
 
   if (done) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="h-[calc(100dvh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
         <CheckCircle2 className="h-14 w-14 text-emerald-500" />
         <h1 className="text-xl font-semibold">Core finisher done</h1>
         <p className="text-sm text-muted-foreground">{finisher.minutes} minutes of core work. Nice.</p>
@@ -54,8 +54,7 @@ export default function CoreFinisherRunner({ finisher, onDone }) {
   return (
     <div
       className={cn(
-        'min-h-screen flex flex-col items-center justify-between px-6 py-10 text-center transition-colors',
-        isRest || isLeadIn ? 'bg-amber-50' : 'bg-emerald-50',
+        'h-[calc(100dvh-4rem)] overflow-y-auto bg-background flex flex-col items-center justify-between px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 text-center',
       )}
       data-testid="core-finisher-runner"
     >
@@ -65,7 +64,7 @@ export default function CoreFinisherRunner({ finisher, onDone }) {
       </div>
 
       <div className="w-full max-w-sm space-y-4">
-        <p className="text-sm font-semibold uppercase tracking-wide">{label}</p>
+        <p className={cn('text-sm font-semibold uppercase tracking-wide', isRest || isLeadIn ? 'text-muted-foreground' : 'text-brand')}>{label}</p>
         <p className="text-6xl font-bold tabular-nums" aria-label="Time remaining">{formatClock(timer.remainingSec)}</p>
         <Progress value={progress} className="h-2" />
         <h1 className="text-2xl font-semibold pt-2">{shown?.name}</h1>

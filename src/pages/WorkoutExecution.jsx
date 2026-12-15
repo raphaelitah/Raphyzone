@@ -26,7 +26,7 @@ import { useAthleteProfile } from '@/hooks/useAthleteProfile';
 import { ownedEquipmentSet, counterpartCodesNeeded, withDumbbellEquivalent } from '@/lib/equipmentSubstitution';
 import useIntervalTimer from '@/hooks/useIntervalTimer';
 import { cn } from '@/lib/utils';
-import { playCountdownBeep, playGoBeep } from '@/lib/timerSounds';
+import { playCountdownBeep, playGoBeep, primeTimerAudio } from '@/lib/timerSounds';
 import { handleAiQuotaError } from '@/lib/entitlements';
 import UpgradeSheet from '@/components/UpgradeSheet';
 import CoreFinisherRunner from '@/components/CoreFinisherRunner';
@@ -1417,6 +1417,8 @@ export default function WorkoutExecution() {
   const keepResolved = !(offerKeep && keepState === 'idle');
 
   const startFinisher = () => {
+    // Unlock audio inside this tap so the finisher timer's beeps can play.
+    primeTimerAudio();
     setFinisherState('running');
     if (profile?.id && finisherPlan) {
       supabase.from('athlete_profiles')
