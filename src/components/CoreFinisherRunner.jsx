@@ -42,7 +42,7 @@ export default function CoreFinisherRunner({ finisher, onDone }) {
 
   if (done) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="h-[calc(100dvh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
         <CheckCircle2 className="h-14 w-14 text-emerald-500" />
         <h1 className="text-xl font-semibold">Core finisher done</h1>
         <p className="text-sm text-muted-foreground">{finisher.minutes} minutes of core work. Nice.</p>
@@ -54,7 +54,7 @@ export default function CoreFinisherRunner({ finisher, onDone }) {
   return (
     <div
       className={cn(
-        'min-h-screen flex flex-col items-center justify-between px-6 py-10 text-center transition-colors',
+        'h-[calc(100dvh-4rem)] overflow-y-auto flex flex-col items-center justify-between px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 text-center transition-colors',
         isRest || isLeadIn ? 'bg-amber-50' : 'bg-emerald-50',
       )}
       data-testid="core-finisher-runner"
