@@ -53,6 +53,19 @@ Voice and facts (hard rules):
 - Do not describe screens or app features you were not told about.
 Writing rules: write the way people talk, with contractions and short sentences that lean on the one before ("So you go. And then?"). Every line must follow from the previous one; read the on-screen texts in order and they should sound like one little monologue, not seven separate slogans. Concrete beats abstract. Vary rhythm. Do not recite features, do not use marketing words (seamless, effortless, unlock, elevate, journey, game-changer, personalised experience), and do not reuse the slogans "Stop deciding" or "Start training" (the end card already has them).`;
 
+// Default story rules since 2026-12-17 (A/B vs the strict set below won on voice). Keeps every factual / brand hard rule,
+// drops the prescribed beat-by-beat structure. The old strict set stays available with SOCIAL_RULES=strict.
+const STORY_LOOSE = `STORY RULES:
+Write it like a funny friend telling you something that happened, not like a brand. The structure is yours to choose; a good post usually starts from one specific, relatable moment and lands the pitch somewhere in the middle or end, but it does not have to follow a fixed order. Surprise us. Short punchy lines are welcome, so are fragments and a joke that does not fully explain itself.
+Hard rules (non-negotiable):
+- The pitch sentence "Raphyzone removes the mental load." appears exactly once, word for word, and nothing else is claimed about the app.
+- Use only what the FACTS give you. Never invent a workout name, exercise, weight, rep count, duration, screen or app feature, and never invent clock times or other exact numbers ("12:40", "eleven minutes"): say "mid-afternoon", "a few minutes".
+- Situations must be plausible. Do not specify what kind of gym or where it is in the non-travel posts.
+- Speak to the viewer as "you" everywhere. Never "I", "me", "my": the brand is faceless.
+- The scenes, slides and caption must agree with each other.
+- End the caption on the story, not on a call to action: one is appended automatically. Do not use the slogans "Stop deciding" or "Start training".
+- Avoid corporate words (seamless, effortless, unlock, elevate, journey, game-changer).`;
+
 const COMMON_SHAPE = `"hook": string (max 60 chars, the first line / slide-1 text), "caption": string (max 700 chars, no hashtags, no call-to-action), "hashtags": string[] (8-12, no # sign, lowercase)`;
 
 const SHAPES = {
@@ -161,7 +174,10 @@ function validatePost(kind, out, ctx = {}) {
 function finalize(out) {
   let body = out.caption.replace(/\s*Want this decided for you every day\?.*$/is, '').trim();
   // the CTA is appended below; drop a model-written "try it for free" closing sentence so it is not said twice
-  const sentences = body.split(/(?<=[.!?])\s+/);
+  let sentences = body.split(/(?<=[.!?])\s+/);
+  // also drop a "try it for free" / "link in bio" sentence anywhere in the caption
+  const kept = sentences.filter((x) => !/\b(try it for free|try raphyzone for free|link in bio)\b/i.test(x));
+  if (kept.length && kept.length < sentences.length) { sentences = kept; body = kept.join(' '); }
   if (sentences.length > 1 && /\b(try|free|link in bio)\b/i.test(sentences[sentences.length - 1])) body = sentences.slice(0, -1).join(' ');
   const tags = out.hashtags.map((h) => String(h).replace(/^#/, '').toLowerCase().replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 15);
   return { caption: `${body}\n\n${CTA}`, hashtags: [...new Set(tags)] };
@@ -246,7 +262,14 @@ async function buildPrompt({ plan, catalog, recentIds, used, perf, progression }
   };
 }
 
+// A/B helpers: SOCIAL_SEED makes angle/workout/style picks repeatable between runs.
+function seedRandom(seed) {
+  let a = [...String(seed)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
 async function main() {
+  if (process.env.SOCIAL_SEED) seedRandom(process.env.SOCIAL_SEED);
   const supabase = getServiceClient();
   const weekStart = process.env.WEEK_START || mondayOf(new Date(Date.now() + 3 * 86400000)); // Friday run -> next Monday
   if (new Date(`${weekStart}T00:00:00Z`).getUTCDay() !== 1) throw new Error(`WEEK_START ${weekStart} is not a Monday`);
@@ -254,7 +277,8 @@ async function main() {
 
   const { data: existing } = await supabase.from('social_posts').select('*').eq('week_start', weekStart);
   const bySlot = new Map((existing || []).map((p) => [p.slot, p]));
-  const todo = [...PLAN, saturdayPlan(weekStart)].sort((a, b) => a.slot - b.slot).filter((p) => {
+  const only = process.env.ONLY_SLOTS ? new Set(process.env.ONLY_SLOTS.split(',').map(Number)) : null;
+  const todo = [...PLAN, saturdayPlan(weekStart)].sort((a, b) => a.slot - b.slot).filter((p) => !only || only.has(p.slot)).filter((p) => {
     const cur = bySlot.get(p.slot);
     if (!cur) return true;
     if (cur.status === 'published') return false;
@@ -296,7 +320,8 @@ async function main() {
     const voiceNote = voice === 'testimony' ? `\nVOICE FOR THIS REEL: TESTIMONY. A person telling a friend what happened, in first person, casual and spoken. How to open and move: ${opener.text} Invent your own wording and your own details, and make it specific to this angle; do not reuse an opening from the recent hooks above, and never open with "Couple weeks ago", "Last month" or "The other day". If you give a time, keep it loose and never an exact number of days, weeks or months. Tense follows the opening direction (past for an anecdote, present for in-the-moment); the turn and the show-it scenes can be in the present ("Raphyzone removes the mental load." stays exactly as written). Use contractions, small asides and honest, slightly funny details; it should sound like a real person, not an ad. First person ALL the way: every scene, the hook and the caption use "I", "me", "my"; never address the viewer as "you" anywhere (this replaces the "you" rule above, including the scene 1 example of travel reels: say it in the first person, e.g. "I was traveling for work", not "You're on a business trip"). It is text on screen with nobody on camera, so no name, no age, no job title. It is a story about one situation, not a review: do not claim results, how long you have used anything, ratings, or that the app changed anything beyond the relief of being told what to do.` : '';
     built.user += hookNote + styleNote + voiceNote;
     const note = cur?.redo_note ? `\nThe reviewer rejected the previous version${cur.hook ? ` ("${cur.hook}")` : ''}. Their note: ${cur.redo_note}. Write a clearly different take.` : '';
-    const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${voice === 'testimony' ? STORY.replace(/^- Speak to the viewer as "you".*$/m, '- This is a first-person (testimony) reel: see the VOICE FOR THIS REEL note at the end of the brief. Keep one voice from the first scene to the caption.').replace('Address the viewer as "you".', 'Speak in first person.') : STORY}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes, voice }), log: logCall });
+    const story = process.env.SOCIAL_RULES === 'strict' ? STORY : STORY_LOOSE;
+    const out = await generateJson({ system: `${VOICE}\n\n${BRAND}\n\n${voice === 'testimony' ? story.replace(/^- Speak to the viewer as "you".*$/m, '- This is a first-person (testimony) reel: see the VOICE FOR THIS REEL note at the end of the brief. Keep one voice from the first scene to the caption.').replace('Address the viewer as "you".', 'Speak in first person.') : story}`, user: built.user + note, validate: (o) => validatePost(plan.kind, o, { minutes: built.script?.workout?.minutes, voice }), log: logCall });
     if (plan.kind === 'single_workout') out.slides = [workoutSlide(built.script.workout)];
     const { caption, hashtags } = finalize(out);
     const isReel = plan.kind.startsWith('reel');
