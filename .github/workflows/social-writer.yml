@@ -1,12 +1,14 @@
 name: Instagram writer
 
-# Fridays 09:00 UTC: draft next week's 7 posts into social_posts (status 'draft').
+# Primary writer: the local scheduled task 'instagram-weekly-writer' (Fridays 08:00 local, Claude subscription).
+# This workflow is the fallback: Saturdays 09:00 UTC it fills only slots still missing, using the free models.
+# Drafts next week's 7 posts into social_posts (status 'draft').
 # Also re-runs on demand; posts marked 'redo' in the approval page are normally
 # rewritten within minutes by social-redo.yml. Needs repo secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 # and GROQ_API_KEY and/or GEMINI_API_KEY (free tiers).
 on:
   schedule:
-    - cron: '0 9 * * 5'
+    - cron: '0 9 * * 6'
   workflow_dispatch:
     inputs:
       week_start:

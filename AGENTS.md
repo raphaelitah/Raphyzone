@@ -18,3 +18,4 @@ Start with `README.md` for local setup and environment variables.
 - Use `npm run dev` for local development.
 - Run the relevant checks from `package.json` (`lint`, `typecheck`, `test:e2e`) before finishing code changes.
 - Deploys happen automatically via Cloudflare Pages on push to the connected GitHub branch.
+- Instagram posts: `scripts/social/write-week.mjs` writes next week's drafts into `social_posts`. The primary run is the local scheduled task `instagram-weekly-writer` (Fridays 08:00, Claude subscription via the `claude -p` provider in `scripts/social/lib/llm.mjs`; needs the bundled Claude CLI logged in once with `/login`). Pick the model with `SOCIAL_CLAUDE_MODEL` (haiku/sonnet/opus; edit the task prompt). `.github/workflows/social-writer.yml` is the Saturday fallback on free models and only fills missing slots.
