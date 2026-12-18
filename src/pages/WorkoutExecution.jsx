@@ -51,6 +51,7 @@ import {
   parsePrescribedDistanceKm,
 } from '@/lib/workoutStructure';
 import DurationInput from '@/components/DurationInput';
+import { plannedReps, keysToSkipAtCap, exerciseToLogAtCap } from '@/lib/timeCap';
 
 function formatDuration(sec) {
   const s = Math.floor(sec || 0);
@@ -157,6 +158,10 @@ export default function WorkoutExecution() {
   // letting the athlete interact with (and "complete") it a second time
   // before the real save/navigate ever landed.
   const [completion, setCompletion] = useState(null); // null | 'saving' | 'done' | 'error'
+  // Workouts with an overall time cap (workouts.time_cap_sec) run one master clock; once it
+  // reaches the cap the exercise in progress is logged and the rest is saved as skipped.
+  const [capReached, setCapReached] = useState(false);
+  const capHandledRef = useRef(false);
 
   const fullExerciseMapRef = useRef(null);
   const sessionIdRef = useRef(null);
@@ -423,6 +428,8 @@ export default function WorkoutExecution() {
           duration_seconds: es.duration_seconds ?? null,
           difficulty: es.difficulty,
           note: es.note,
+          ...(es.reps_completed != null ? { reps_completed: es.reps_completed } : {}),
+          ...(es.skipped ? { skipped: true, capSkipped: true, reps_planned: es.reps_planned ?? null } : {}),
         };
         exerciseSessionIdsRef.current[ex.key] = es.id;
         exerciseElapsedRef.current[ex.key] = es.elapsed_seconds || 0;
@@ -784,6 +791,7 @@ export default function WorkoutExecution() {
         bodyweight: !!existing.bodyweight,
         distance_km: existing.distance_km ?? (prescribedKm != null ? Math.round(prescribedKm * 1000) / 1000 : null),
         duration_seconds: existing.duration_seconds ?? (isRun && elapsed > 0 ? elapsed : null),
+        reps_completed: existing.reps_completed ?? null,
       };
     });
     setBlockLogEntries(entries);
@@ -794,6 +802,7 @@ export default function WorkoutExecution() {
   // logged opens it straight on the completion/edit screen instead of
   // making the athlete redo the sets — completed means completed.
   const goToExercise = (i) => {
+    if (capHandledRef.current) return; // time is up: only the exercise being logged is open
     flushCurrentTime();
     // Leaving an exercise whose result prompt is still open: save what's entered (the sets
     // are done) rather than dropping it, which used to lose the whole exercise.
@@ -863,6 +872,9 @@ export default function WorkoutExecution() {
         bodyweight: !!entry.bodyweight,
         distance_km: entry.distance_km ?? null,
         duration_seconds: entry.duration_seconds ?? null,
+        ...(capHandledRef.current && entry.reps_completed != null
+          ? { reps_completed: entry.reps_completed, reps_planned: plannedReps(exercises.find((e) => e.key === key)) }
+          : {}),
       });
     });
   };
@@ -871,6 +883,18 @@ export default function WorkoutExecution() {
     if (!logPrompt || saving) return;
     const { keys, blockId, review } = logPrompt;
     applyLogEntries(keys);
+    if (capHandledRef.current && !review) {
+      // Time is up: this was the last feedback. Whatever wasn't reached is saved as skipped.
+      keysToSkipAtCap(exercises, logsRef.current, completedBlockTimers, keys).forEach((key) => {
+        const e = exercises.find((x) => x.key === key);
+        updateLog(key, { skipped: true, capSkipped: true, reps_completed: null, reps_planned: plannedReps(e) });
+      });
+      if (blockId) setCompletedBlockTimers((prev) => new Set(prev).add(blockId));
+      setBlockLogEntries({});
+      setLogPrompt(null);
+      completeWorkout();
+      return;
+    }
     // Editing something already completed: keep the same edit screen open
     // (with what was just saved) instead of clearing it — landing back here
     // is driven by completion state, not this one-shot prompt, so clearing
@@ -967,14 +991,14 @@ export default function WorkoutExecution() {
     if (!ex) return;
     const log = logsRef.current[key];
     const existingId = exerciseSessionIdsRef.current[key];
-    if (log?.skipped) {
+    if (log?.skipped && !log.capSkipped) {
       if (existingId) {
         try { await supabase.from('exercise_sessions').delete().eq('id', existingId); } catch {}
         delete exerciseSessionIdsRef.current[key];
       }
       return;
     }
-    if (!log || (log.max_weight == null && !log.bodyweight && log.distance_km == null && log.duration_seconds == null && !log.difficulty && !log.note)) return;
+    if (!log || (!log.capSkipped && log.max_weight == null && !log.bodyweight && log.distance_km == null && log.duration_seconds == null && !log.difficulty && !log.note)) return;
     try {
       const skippedRounds = log.skipped_rounds || [];
       const skippedNote = skippedRounds.length
@@ -988,6 +1012,11 @@ export default function WorkoutExecution() {
         distance_km: log.distance_km ?? null, duration_seconds: log.duration_seconds ?? null,
         elapsed_seconds: Math.round(exerciseElapsedRef.current[key] || 0),
         order_index: ex.order ?? null,
+        // Only sent for time-capped results, so everything else keeps saving on a database
+        // that doesn't have these columns yet.
+        ...(log.reps_completed != null ? { reps_completed: log.reps_completed } : {}),
+        ...(log.reps_planned != null ? { reps_planned: log.reps_planned } : {}),
+        ...(log.capSkipped ? { skipped: true, note: 'Skipped: time cap reached.', elapsed_seconds: 0 } : {}),
       };
       if (existingId) {
         await supabase.from('exercise_sessions').update(payload).eq('id', existingId);
@@ -1374,7 +1403,13 @@ export default function WorkoutExecution() {
       const clockStartMs = sessionStartMsRef.current ?? sessionCreatedMsRef.current;
       const total = clockStartMs ? (Date.now() - clockStartMs) / 1000 : 0;
       const { data: updated, error } = await supabase.from('workout_sessions')
-        .update({ status: 'completed', overall_difficulty: overallDiff, elapsed_seconds: Math.round(total) })
+        .update({
+          status: 'completed',
+          overall_difficulty: overallDiff,
+          // At the cap the result is exactly the cap, so attempts compare like for like.
+          elapsed_seconds: capHandledRef.current ? Math.round(workoutRef.current?.time_cap_sec ?? total) : Math.round(total),
+          ...(capHandledRef.current ? { time_cap_reached: true } : {}),
+        })
         .eq('id', sid)
         .select('id');
       if (error || !updated?.length) {
@@ -1393,6 +1428,32 @@ export default function WorkoutExecution() {
       setSaving(false);
     }
   };
+
+  // The master clock reached the workout's time cap. Stops whatever is running and opens the
+  // feedback for the exercise in progress (or the first one not done); saving that feedback
+  // finishes the workout (handleSaveLogPrompt). If the athlete is already on a feedback screen
+  // it just switches into "time's up" mode instead of interrupting what they are typing.
+  const handleCapReached = () => {
+    if (capHandledRef.current) return;
+    capHandledRef.current = true;
+    setCapReached(true);
+    try { playGoBeep(); } catch { /* audio is optional */ }
+    if (armedTimerConfig) { timer.reset(); setArmedTimerConfig(null); }
+    skipInterBlockRest();
+    flushCurrentTime();
+    if (logPrompt && !logPrompt.review) return;
+    if (logPrompt) { applyLogEntries(logPrompt.keys); setLogPrompt(null); setBlockLogEntries({}); }
+    const target = exerciseToLogAtCap(exercises, index, logsRef.current, completedBlockTimers);
+    if (target == null) { completeWorkout(); return; }
+    const ex = exercises[target];
+    setIndex(target);
+    openLogPrompt(ex.block_id ? exercises.filter((e) => e.block_id === ex.block_id).map((e) => e.key) : [ex.key], ex.block_id || null);
+  };
+  const capSec = workout?.time_cap_sec > 0 ? workout.time_cap_sec : 0;
+  useEffect(() => {
+    if (!capSec || !timerStarted || workoutPaused || completion || capHandledRef.current) return;
+    if (totalElapsed >= capSec) handleCapReached();
+  });
 
   // Give the athlete a beat to see the "Workout Completed" screen, then move
   // on to Progress — the same destination the old code navigated to directly.
@@ -1551,7 +1612,7 @@ export default function WorkoutExecution() {
         {completion === 'done' && (
           <>
             <CheckCircle2 className="h-14 w-14 text-emerald-500" />
-            <h1 className="text-xl font-semibold">Workout Completed!</h1>
+            <h1 className="text-xl font-semibold">{capHandledRef.current ? 'Time cap reached – workout saved' : 'Workout Completed!'}</h1>
             {offerKeep && keepState === 'idle' ? (
               <div className="w-full max-w-sm space-y-3">
                 <p className="text-sm text-muted-foreground">
@@ -1664,7 +1725,7 @@ export default function WorkoutExecution() {
               <Clock className="h-3.5 w-3.5" />
               {formatDuration(totalElapsed)}
               {workout.time_cap_sec > 0 && (
-                <span className={totalElapsed >= workout.time_cap_sec ? 'text-destructive' : totalElapsed >= workout.time_cap_sec - 300 ? 'text-amber-600' : ''}>
+                <span className={cn('font-bold', totalElapsed >= workout.time_cap_sec ? 'text-destructive' : totalElapsed >= workout.time_cap_sec - 300 ? 'text-amber-600' : '')}>
                   / {formatDuration(workout.time_cap_sec)}
                 </span>
               )}
@@ -1737,10 +1798,16 @@ export default function WorkoutExecution() {
                 </div>
               </div>
             )}
+            {capReached && !logPrompt.review && (
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 mb-4">
+                <p className="text-sm font-semibold text-destructive">Time cap reached ({formatDuration(workout.time_cap_sec)})</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Log where you got to. Anything after this is saved as skipped.</p>
+              </div>
+            )}
             <h2 className="text-xl font-semibold tracking-tight">
               {logPrompt.review ? 'Edit ' : ''}
               {logPrompt.blockId ? blockLabel : (blockLogExercises[0]?.exercise_name || 'Exercise')}
-              {logPrompt.review ? '' : ' complete'}
+              {logPrompt.review ? '' : capReached ? ' – where you got to' : ' complete'}
             </h2>
             {logPrompt.blockId && <p className="text-sm text-muted-foreground mt-1 mb-4">{blockLogExercises.map((e) => e.exercise_name).join(', ')}</p>}
             <div className={cn('space-y-4', !logPrompt.blockId && 'mt-4')}>
@@ -1775,6 +1842,18 @@ export default function WorkoutExecution() {
                         )}
                       </div>
                     )}
+                    {capReached && !logPrompt.review && !exRunning && (() => {
+                      const planned = plannedReps(e);
+                      if (planned == null && !isAmrap) return null;
+                      return (
+                        <div className="mb-3">
+                          <label className="text-xs font-medium text-muted-foreground">
+                            Reps completed{planned != null ? ` (planned ${planned})` : ' (total, all rounds)'}
+                          </label>
+                          <input type="number" inputMode="numeric" min="0" value={entry.reps_completed ?? ''} onChange={(ev) => updateBlockLogEntry(e.key, { reps_completed: ev.target.value === '' ? null : Math.max(0, Math.round(Number(ev.target.value))) })} placeholder="0" className="w-full mt-1 rounded-xl border border-border bg-background px-4 py-3 text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-brand" />
+                        </div>
+                      );
+                    })()}
                     <label className="text-xs font-medium text-muted-foreground">How did it feel?</label>
                     <div className="grid grid-cols-4 gap-2 mt-1 mb-3">
                       {Object.entries(DIFFICULTY_META).map(([val, meta]) => (
@@ -1869,7 +1948,7 @@ export default function WorkoutExecution() {
       {showLogPrompt ? (
         <div className="sticky bottom-0 px-5 py-4 bg-background border-t border-border">
           <Button onClick={handleSaveLogPrompt} disabled={saving} className="w-full rounded-xl h-14 bg-brand text-brand-foreground hover:bg-brand/90">
-            {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : logPrompt.review ? 'Save' : <>Save &amp; Continue <ChevronRight className="h-5 w-5 ml-1" /></>}
+            {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : logPrompt.review ? 'Save' : capReached ? 'Save & finish workout' : <>Save &amp; Continue <ChevronRight className="h-5 w-5 ml-1" /></>}
           </Button>
         </div>
       ) : !isBlockActive && !['running', 'resting'].includes(panelProgress[current.key]?.phase ?? 'ready') && (

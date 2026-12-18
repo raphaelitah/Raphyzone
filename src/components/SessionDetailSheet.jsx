@@ -539,7 +539,11 @@ function ExercisePerformanceRow({ es, unilateral = false, className = '' }) {
     <Card className={cn('rounded-xl border-border p-3', className)}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-medium truncate">{es.exercise_name}</p>
-        {primaryLabel && <span className="text-sm font-semibold shrink-0">{primaryLabel}</span>}
+        {es.skipped
+          ? <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">Skipped (time cap)</span>
+          : es.reps_completed != null
+            ? <span className="text-sm font-semibold shrink-0">{es.reps_completed}{es.reps_planned != null ? ` / ${es.reps_planned}` : ''} reps</span>
+            : primaryLabel && <span className="text-sm font-semibold shrink-0">{primaryLabel}</span>}
       </div>
       <div className="flex items-center gap-x-3 gap-y-1 mt-1.5 flex-wrap text-xs text-muted-foreground">
         {weightLabel && (
@@ -548,11 +552,11 @@ function ExercisePerformanceRow({ es, unilateral = false, className = '' }) {
             : <span className="font-semibold text-foreground">{weightLabel}</span>
         )}
         {timeSec > 0 && <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" />{fmtDuration(timeSec)}</span>}
-        {es.difficulty && (
+        {es.difficulty && !es.skipped && (
           <span className={cn('text-[10px] font-medium px-2 py-0.5 rounded-full', DIFFICULTY_META[es.difficulty]?.color)}>{DIFFICULTY_META[es.difficulty]?.label}</span>
         )}
       </div>
-      {es.note && <p className="text-xs text-muted-foreground mt-1.5">{es.note}</p>}
+      {es.note && !es.skipped && <p className="text-xs text-muted-foreground mt-1.5">{es.note}</p>}
     </Card>
   );
 }

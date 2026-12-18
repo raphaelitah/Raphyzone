@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
     // Group sessions by exercise and by pattern.
     const byExercise: Record<string, any[]> = {};
     (sessions || []).forEach((s: any) => {
-      if (!s.exercise_id) return;
+      if (!s.exercise_id || s.skipped) return; // exercises skipped at a time cap carry no signal
       const cutoff = lastRecDateByExercise[s.exercise_id];
       if (cutoff && s.created_date && new Date(s.created_date) <= cutoff) return;
       (byExercise[s.exercise_id] = byExercise[s.exercise_id] || []).push({
