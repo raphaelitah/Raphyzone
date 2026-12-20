@@ -1,7 +1,7 @@
 // Helpers for building workout structure from normalized entities
 // (Workout → WorkoutBlock → BlockExercise → PrescribedSet)
 
-import { formatStepTarget } from '@/lib/prescriptionLabel';
+import { formatStepTarget, getTimedTarget } from '@/lib/prescriptionLabel';
 
 export function buildBlocksByWorkout(blocks) {
   const map = {};
@@ -97,6 +97,7 @@ export function buildFlatExerciseList(
         reps,
         reps_label: target?.cardio ? target.text : null,
         ladder,
+        timed: ladder ? null : getTimedTarget(be, sets),
         target_weight: targetWeight,
         rest_seconds: block.rest_between_rounds_sec ?? null,
         coach_note: be.notes || '',

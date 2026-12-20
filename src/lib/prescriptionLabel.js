@@ -54,3 +54,23 @@ export function formatStepPrescription(be, sets = []) {
   if (cardio && setCount === 1) return `${text}${load}`;
   return `${setCount} ${setCount === 1 ? 'set' : 'sets'} × ${text}${load}`;
 }
+
+// How long one set of a time-based step lasts, so the set timer can count down
+// from it: { seconds, sides }, or null for anything counted another way. As in
+// formatStepTarget, the set's number wins over the authored value; a range
+// ("20-30 seconds") counts down from its upper end.
+export function getTimedTarget(be, sets = []) {
+  const raw = String(be?.prescription_value ?? '').trim().toLowerCase();
+  if (['distance', 'cal'].includes(be?.prescription_type) || /cal/.test(raw)) return null;
+  const clock = raw.match(/^(\d+):(\d{2})$/);
+  const unit = raw.match(/\d\s*(s|secs?|seconds?|mins?|minutes?)\b/)?.[1];
+  if (be?.prescription_type !== 'time' && !unit && !clock) return null;
+  const range = raw.match(/^(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?/);
+  const target = Number(sets[0]?.target_reps);
+  const number = target > 0 ? target : Number(range?.[2] ?? range?.[1]);
+  const seconds = clock && !(target > 0)
+    ? Number(clock[1]) * 60 + Number(clock[2])
+    : number * (unit?.startsWith('min') ? 60 : 1);
+  if (!(seconds > 0)) return null;
+  return { seconds, sides: /each (side|leg|arm)|per (side|leg|arm)/.test(raw) ? 2 : 1 };
+}

@@ -35,8 +35,9 @@ function formatClock(sec) {
 const LEAD_IN_SEC = 10;
 
 // Inline card for running a superset block: exercises are done back to back
-// (tap to start/stop each one, tracking its own time), then a rest period
-// after every full round through the group, repeated for the block's round count.
+// (tap to start/stop each one, tracking its own time; a time-based one counts
+// down and finishes by itself), then a rest period after every full round
+// through the group, repeated for the block's round count.
 export default function SupersetPanel({
   exercises,
   rounds,
@@ -107,8 +108,14 @@ export default function SupersetPanel({
   const COUNTDOWN_BOUNDARIES = [3.5, 2.5, 1.5];
   const prevRemainingRef = useRef(null);
 
+  const sideRef = useRef(null);
+  // The interval below only re-subscribes on phase changes, so it reaches the
+  // current finishSet (and the parent callbacks it closes over) through a ref.
+  const finishSetRef = useRef(null);
+
   useEffect(() => {
     prevRemainingRef.current = null;
+    sideRef.current = null;
   }, [phase]);
 
   useEffect(() => {
@@ -163,6 +170,26 @@ export default function SupersetPanel({
         setTick((t) => t + 1);
         return;
       }
+      const timed = exercises[exIndex]?.timed;
+      if (phase === 'running' && timed && startAtRef.current != null) {
+        const elapsed = (Date.now() - startAtRef.current) / 1000;
+        if (elapsed >= timed.seconds * timed.sides) {
+          playGoBeep();
+          setConfirmAction(null);
+          finishSetRef.current();
+          return;
+        }
+        const side = Math.floor(elapsed / timed.seconds);
+        const remaining = timed.seconds * (side + 1) - elapsed;
+        if (sideRef.current != null && side !== sideRef.current) {
+          playGoBeep(); // switch sides
+          prevRemainingRef.current = null;
+        }
+        sideRef.current = side;
+        const prevRemaining = prevRemainingRef.current ?? remaining + 1;
+        if (COUNTDOWN_BOUNDARIES.some((b) => prevRemaining >= b && remaining < b)) playCountdownBeep();
+        prevRemainingRef.current = remaining;
+      }
       setTick((t) => t + 1);
     }, 1000);
     return () => clearInterval(id);
@@ -181,7 +208,13 @@ export default function SupersetPanel({
   const runningElapsed = phase === 'running' && startAtRef.current != null
     ? (Date.now() - startAtRef.current) / 1000
     : 0;
-  const roundTotal = roundElapsedRef.current + runningElapsed;
+  // A timed set never counts past its target, even if the app was in the
+  // background when it ran out.
+  const timed = current?.timed;
+  const timedTotal = timed ? timed.seconds * timed.sides : Infinity;
+  const side = timed ? Math.min(timed.sides, Math.floor(runningElapsed / timed.seconds) + 1) : 1;
+  const timedRemaining = timed ? Math.max(0, timed.seconds * side - runningElapsed) : 0;
+  const roundTotal = roundElapsedRef.current + Math.min(runningElapsed, timedTotal);
   const restRemaining = phase === 'resting' && restEndAtRef.current != null
     ? Math.max(0, (restEndAtRef.current - Date.now()) / 1000)
     : 0;
@@ -206,7 +239,7 @@ export default function SupersetPanel({
   };
 
   const finishSet = () => {
-    const delta = startAtRef.current != null ? (Date.now() - startAtRef.current) / 1000 : 0;
+    const delta = startAtRef.current != null ? Math.min((Date.now() - startAtRef.current) / 1000, timedTotal) : 0;
     startAtRef.current = null;
     roundElapsedRef.current += delta;
     onExerciseElapsed?.(current.key, delta);
@@ -238,6 +271,8 @@ export default function SupersetPanel({
       emitState({ phase: 'ready', exIndex: exIndex + 1 });
     }
   };
+
+  finishSetRef.current = finishSet;
 
   const adjustRest = (delta) => {
     if (restEndAtRef.current != null) {
@@ -373,7 +408,8 @@ export default function SupersetPanel({
           </div>
           {phase === 'running' ? (
             <>
-              <p className="text-5xl font-bold tabular-nums tracking-tight">{formatClock(runningElapsed)}</p>
+              {timed?.sides > 1 && <p className="text-xs text-muted-foreground">Side {side} of {timed.sides}</p>}
+              <p className="text-5xl font-bold tabular-nums tracking-tight">{formatClock(timed ? Math.ceil(timedRemaining) : runningElapsed)}</p>
               <Button onClick={finishSet} className="w-full rounded-xl h-14 bg-brand text-brand-foreground hover:bg-brand/90">
                 <Check className="h-5 w-5 mr-2" /> Done
               </Button>
