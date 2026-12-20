@@ -44,7 +44,7 @@ jobs:
     needs: check
     if: needs.check.outputs.has == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     # same group as the Friday writer so the two never rewrite the same posts at once
     concurrency: social-writer
     strategy:
@@ -53,14 +53,10 @@ jobs:
         week: ${{ fromJSON(needs.check.outputs.weeks) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: node scripts/social/write-week.mjs
+      - uses: ./.github/actions/write-week
         env:
           WEEK_START: ${{ matrix.week }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

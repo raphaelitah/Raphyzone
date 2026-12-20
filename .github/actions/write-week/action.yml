@@ -1,0 +1,27 @@
+name: Write Instagram posts
+description: >
+  Runs scripts/social/write-week.mjs, shared by the writer and redo workflows. Writes with
+  Claude (subscription token) when CLAUDE_CODE_OAUTH_TOKEN is set, and then never falls
+  back to the free models; without the token it uses the free models and warns.
+  The caller passes the Supabase, token and model keys as env on the step.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - run: npm ci
+      shell: bash
+    - if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+      run: npm install -g @anthropic-ai/claude-code
+      shell: bash
+    - shell: bash
+      run: |
+        if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+          export SOCIAL_USE_CLAUDE=1 SOCIAL_CLAUDE_MODEL=sonnet
+          unset GROQ_API_KEY GEMINI_API_KEY GEMINI_API_KEY_2 GEMINI_API_KEY_3 GEMINI_API_KEY_4
+        else
+          echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set: writing with the free models"
+        fi
+        node scripts/social/write-week.mjs
