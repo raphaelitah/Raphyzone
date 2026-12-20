@@ -1,36 +1,6 @@
-// Situations and tip topics for the weekly writer. Each post gets one, rotated
-// least-recently-used first, so weeks do not retell the same idea.
-// Add new entries freely.
-
-// Story reels: something that happens in a gym.
-const GYM = [
-  { id: 'no_idea', text: 'Ready to train, shoes on, and no idea what to do today, so you drift between machines.' },
-  { id: 'tired_choosing', text: 'You decide things all day at work, and one more decision at the gym is too much.' },
-  { id: 'bored', text: 'The same few exercises for months. None of it excites you any more.' },
-  { id: 'one_thing', text: 'You only know what you do NOT want: not legs, no running, no burpees. That is not a plan.' },
-  { id: 'lost_coach', text: 'Someone used to tell you what to do. Now you train alone.' },
-  { id: 'cant_build', text: 'You do not know how many sets or what to swap when the gear is taken, and you fear doing it wrong.' },
-  { id: 'wrong_workout', text: 'The workout you saved needs a rack, a sled and far more time than you have.' },
-  { id: 'comeback', text: 'First session after a long break, and you do not know how hard to go.' },
-  { id: 'gym_buddy_cancelled', text: 'The training partner who always had the plan cancels on you.' },
-  { id: 'new_gym', text: 'A gym you do not know: you spend ten minutes just walking around.' },
-  { id: 'peak_hour_crowd', text: 'Your whole plan needed the one rack that is taken.' },
-  { id: 'friend_advice', text: 'Three people give you three opposite pieces of training advice.' },
-  { id: 'scroll_loop', text: 'You search for a workout the evening before and end up watching something else entirely.' },
-  { id: 'dumbbell_staring', text: 'A staring contest with the dumbbell rack until someone needs the space.' },
-  { id: 'start_monday', text: 'A brand new plan every Monday that lasts until Wednesday.' },
-  { id: 'same_three', text: 'You reorder the same three exercises and call it a new programme.' },
-];
-
-// Story reels away from home. Used every other week, so travel is at most one post a week.
-const TRAVEL = [
-  { id: 'free_slot', text: 'One free gap in a packed day away, a bit of floor, and nothing else.' },
-  { id: 'no_gear_no_idea', text: 'No equipment, so you do a few push-ups and call it a day.' },
-  { id: 'thin_walls', text: 'You want to move without waking the room next door.' },
-  { id: 'hotel_floor_space', text: 'The only space is the strip of floor between the bed and the desk.' },
-  { id: 'wrong_hour', text: 'Wide awake at the wrong hour after a long flight.' },
-  { id: 'broken_streak', text: 'You promised to keep training on this trip and have not started.' },
-];
+// Tip topics for the weekly writer, rotated least-recently-used first, so weeks do
+// not retell the same idea. At two tips a week keep at least 20, or topics come back
+// inside the 8-week repetition window. Add new entries freely.
 
 // One useful thing per tip carousel. `facts` is everything the writer may state; any
 // number it uses must appear here. General, widely accepted training guidance only.
@@ -47,6 +17,18 @@ export const TIP_TOPICS = [
   { id: 'no_gear', title: 'Make bodyweight moves harder', facts: 'With no weights, slow the lowering part, add a pause at the hardest point, or move to a harder version such as a split squat instead of a squat.' },
   { id: 'short_session', title: 'A short session still counts', facts: 'Pick two or three big movements, do them in a circuit and keep the rest short. A short session you actually do beats a long one you skip.' },
   { id: 'form_first', title: 'When to stop a set', facts: 'Stop when your form changes, not when you can barely move. Leaving a rep or two in reserve on most sets is a sensible default.' },
+  { id: 'soreness', title: 'Sore does not mean it worked', facts: 'Muscle soreness is common after new or unfamiliar exercises. It is not a reliable measure of how good a session was. Getting stronger or doing more reps over time is a better sign.' },
+  { id: 'consistency', title: 'The plan you repeat beats the perfect one', facts: 'Progress comes from training regularly for months. A simple plan you actually follow beats a detailed one you drop. Missing one session does not undo anything: just do the next one.' },
+  { id: 'tempo', title: 'Slow down the lowering', facts: 'Lowering the weight under control, about 2 to 3 seconds, keeps tension on the muscle and makes it harder to cheat with momentum.' },
+  { id: 'brace', title: 'Brace before you lift', facts: 'Before a heavy squat or deadlift, take a breath into your belly and tighten your midsection as if someone were about to poke it. Keep it tight through the rep.' },
+  { id: 'one_more', title: 'Add a rep before you add weight', facts: 'Pick a rep range. Keep the same weight until you reach the top of the range with good form, then add a little weight and start again at the bottom.' },
+  { id: 'order', title: 'What to do first in a session', facts: 'Do the big lifts that use several joints first, while you are fresh, then the smaller accessory moves. Keep core work for later so your midsection is not tired under a heavy bar.' },
+  { id: 'for_time', title: 'How to get through a For Time workout', facts: 'For time means finishing the listed work as fast as you can with good form. Break big numbers into small sets before you have to, and keep rests short and planned.' },
+  { id: 'tabata', title: 'What a Tabata is', facts: 'Short bursts: 20 seconds of work, 10 seconds of rest, repeated. Choose a simple move you can do well when tired.' },
+  { id: 'hinge', title: 'Squat or hinge', facts: 'In a squat your knees and hips bend together. In a hinge your hips go back and your knees bend only a little, as in a Romanian deadlift. Hinges train hamstrings and glutes.' },
+  { id: 'grip', title: 'When your grip gives out first', facts: 'If your hands fail before your back does, finish your grip-heavy sets first, hold the last rep for a few seconds now and then, and use straps on the heaviest pulls if you want to.' },
+  { id: 'track', title: 'Write down three things', facts: 'Note the exercise, the weight and the reps after each session. Next time you know exactly what to beat.' },
+  { id: 'easy_day', title: 'Not every day is a hard day', facts: 'Mixing hard sessions with easier ones leaves room to recover. On a tired day, lighter weights and clean reps are a useful session.' },
 ];
 
 function lru(pool, recent, rng) {
@@ -57,5 +39,4 @@ function lru(pool, recent, rng) {
 }
 
 // recent: ids already used, most recent first.
-export const pickAngle = (travel, recent, rng = Math.random) => lru(travel ? TRAVEL : GYM, recent, rng);
 export const pickTopic = (recent, rng = Math.random) => lru(TIP_TOPICS, recent, rng);

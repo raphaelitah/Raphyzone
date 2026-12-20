@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Friday writer: drafts next week's 4 Instagram posts into social_posts, one per
-// format: a workout on screen, an app screen recording, a training tip, a short story.
+// Friday writer: drafts next week's 5 Instagram posts into social_posts: two workouts
+// on screen, two training tips and one app screen recording.
 //
 //   node scripts/social/write-week.mjs                 # next Monday's week
 //   WEEK_START=2026-10-12 node scripts/social/write-week.mjs
 //   FORCE=1 ...   regenerate every non-published post of the week
 //   DRY_RUN=1 ... print instead of writing
 //   WEEK_START=2026-10-12,2026-10-19  several weeks; each one avoids repeating the ones before
-//   ONLY_SLOTS=1,5  SOCIAL_SEED=x   limit slots / repeatable picks
+//   ONLY_SLOTS=1,2  SOCIAL_SEED=x   limit slots / repeatable picks
 //
 // Workout content comes from the real catalog; the model only writes the words around
 // it. Reels run 7-15 seconds (end card included). The goal is audience: each format
@@ -16,8 +16,8 @@
 // Posts with status 'redo' are rewritten using the reviewer's note.
 import { getServiceClient, mondayOf, addDays } from './lib/env.mjs';
 import { generateJson } from './lib/llm.mjs';
-import { pickAngle, pickTopic } from './lib/angles.mjs';
-import { PLAN, planFor, isTravelWeek } from './lib/rotation.mjs';
+import { pickTopic } from './lib/angles.mjs';
+import { PLAN, planFor } from './lib/rotation.mjs';
 import { assertFresh, edges } from './lib/repetition.mjs';
 import { collectMetrics } from './lib/metrics.mjs';
 import { validatePost } from './lib/validate.mjs';
@@ -30,7 +30,7 @@ Hard rules:
 - No sales pitch and no slogans: the end card already carries the brand. Never write "removes the mental load", "stop deciding", "start training" or "you didn't have to think".
 - Use only the FACTS you are given. Never invent workouts, exercises, numbers, results or app features.
 - No medical claims, no "shred" or "burn fat fast" language, no corporate words (seamless, effortless, unlock, elevate, journey, game-changer). At most 2 emojis per caption.
-- Do not name the kind of gym (no garage, basement, home or hotel gym) unless the brief is about travel.
+- Do not name the kind of gym (no garage, basement, home or hotel gym).
 - Do not write a call to action (no save, share, follow or link asks): one is appended automatically.
 Reply with a single JSON object only.`;
 
@@ -40,8 +40,7 @@ const COMMON = `"caption": string (max 400 chars, 1-3 short lines, no hashtags, 
 const CLOSERS = {
   workout: 'Save it for your next session, and follow for more workouts like this.',
   app: 'Follow for more workouts you do not have to plan.',
-  tip: 'Save this for your next session. Follow for one training tip a week.',
-  story: 'Send this to the friend who does exactly this.',
+  tip: 'Save this for your next session. Follow for two training tips a week.',
 };
 
 const WORKOUT_SECONDS = 9;
@@ -73,7 +72,7 @@ function pickFresh(catalog, recentIds, used, accept = () => true) {
 }
 
 // Returns { kind, prompt, workoutId, script, assemble(out) }.
-function brief(plan, { catalog, recentIds, used, recentAngles, recentTopics, weekStart }) {
+function brief(plan, { catalog, recentIds, used, recentTopics }) {
   if (plan.format === 'workout') {
     const facts = pickFresh(catalog, recentIds, used);
     return {
@@ -90,22 +89,12 @@ function brief(plan, { catalog, recentIds, used, recentAngles, recentTopics, wee
       assemble: (out) => ({ scenes: [{ seconds: APP_SECONDS, visual: 'app', on_screen_text: out.hook }], workout: facts }),
     };
   }
-  if (plan.format === 'tip') {
-    const topic = pickTopic(recentTopics);
-    recentTopics.unshift(topic.id);
-    return {
-      kind: 'carousel_smarter', topic,
-      prompt: `A carousel that teaches ONE useful training tip, worth saving even by someone who will never use an app. Topic: ${topic.title}. Slide 1 is the cover: a specific promise or question. Each following slide carries one clear point; the last one says what to do at your next session. Do not mention Raphyzone or any app.\nFACTS (everything you may state; use no number that is not in here):\n${topic.facts}\nJSON shape: { "hook": string (max 60 chars), "slides": [ { "title": string (max 8 words), "body": string (max 25 words, may be empty) } ] (4-6 slides, slide 1 title repeats the hook), ${COMMON} }`,
-      assemble: () => ({ topic_id: topic.id }),
-    };
-  }
-  const travel = isTravelWeek(weekStart);
-  const angle = pickAngle(travel, recentAngles);
-  recentAngles.unshift(angle.id);
+  const topic = pickTopic(recentTopics);
+  recentTopics.unshift(topic.id);
   return {
-    kind: travel ? 'reel_travel' : 'reel_workout', angle, travel,
-    prompt: `A very short story reel: 3 or 4 lines of on-screen text over stock footage, about 12 seconds in all. Situation: ${angle.text}${travel ? ' It happens while travelling; say so however feels natural.' : ''} The first line must stop the scroll on its own. Each line follows from the one before and the last one lands a joke or a small truth. Do not mention Raphyzone, any app or any specific workout.\nJSON shape: { "hook": string (max 60 chars, same as the first line), "scenes": [ { "seconds": 3 or 4, "on_screen_text": string (max 9 words), "footage_query": string (2-4 words naming a literal indoor object or action a stock site would have, such as "bare feet carpet" or "hotel bed lamp"; no figurative words; all different) } ] (3-4 scenes, at most 13 seconds in total), "music_mood": "calm"|"driving"|"upbeat", ${COMMON} }`,
-    assemble: (out) => ({ scenes: out.scenes.map((s) => ({ ...s, visual: 'plain' })), angle_id: angle.id, music_mood: out.music_mood }),
+    kind: 'carousel_smarter', topic,
+    prompt: `A carousel that teaches ONE useful training tip, worth saving even by someone who will never use an app. Topic: ${topic.title}. Slide 1 is the cover: a specific promise or question. Each following slide carries one clear point; the last one says what to do at your next session. Do not mention Raphyzone or any app.\nFACTS (everything you may state; use no number that is not in here):\n${topic.facts}\nJSON shape: { "hook": string (max 60 chars), "slides": [ { "title": string (max 8 words), "body": string (max 25 words, may be empty) } ] (4-6 slides, slide 1 title repeats the hook), ${COMMON} }`,
+    assemble: () => ({ topic_id: topic.id }),
   };
 }
 
@@ -159,8 +148,7 @@ async function writeWeek(supabase, weekStart, drafted) {
   const stored = new Set(recentRes.data.map((r) => `${r.week_start}/${r.slot}`));
   const recent = [...drafted.filter((r) => !stored.has(`${r.week_start}/${r.slot}`)), ...recentRes.data.filter((r) => !rewriting(r))];
   const recentIds = new Set(recent.flatMap((r) => r.source_workout_ids));
-  const replaced = recentRes.data.filter(rewriting); // their angle / topic counts as just used
-  const recentAngles = [...replaced, ...recent].map((r) => r.script?.angle_id).filter(Boolean);
+  const replaced = recentRes.data.filter(rewriting); // their topic counts as just used
   const recentTopics = [...replaced, ...recent].map((r) => r.script?.topic_id).filter(Boolean);
   const used = new Set();
 
@@ -169,7 +157,7 @@ async function writeWeek(supabase, weekStart, drafted) {
   for (const plan of todo) {
     try {
       const cur = bySlot.get(plan.slot);
-      const b = brief(plan, { catalog, recentIds, used, recentAngles, recentTopics, weekStart });
+      const b = brief(plan, { catalog, recentIds, used, recentTopics });
       const seen = recent.map(edges);
       const taken = [...new Set(seen.flatMap((e) => e.openings))].slice(0, 60);
       const endings = [...new Set(seen.map((e) => e.ending).filter(Boolean))].slice(0, 30);

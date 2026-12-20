@@ -16,12 +16,11 @@ const KIND_LABEL = {
   single_workout: 'Image · Workout to save',
 };
 
-// Posts written since the four-format plan carry script.format, which says more than the kind.
+// Posts written since the 2026-12 format plan carry script.format, which says more than the kind.
 const FORMAT_LABEL = {
   workout: 'Reel · Workout to save',
   app: 'Reel · App screen',
   tip: 'Carousel · Training tip',
-  story: 'Reel · Story',
 };
 
 const STATUS_STYLE = {
