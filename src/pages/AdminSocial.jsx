@@ -16,6 +16,14 @@ const KIND_LABEL = {
   single_workout: 'Image · Workout to save',
 };
 
+// Posts written since the four-format plan carry script.format, which says more than the kind.
+const FORMAT_LABEL = {
+  workout: 'Reel · Workout to save',
+  app: 'Reel · App screen',
+  tip: 'Carousel · Training tip',
+  story: 'Reel · Story',
+};
+
 const STATUS_STYLE = {
   draft: 'bg-amber-100 text-amber-800',
   approved: 'bg-emerald-100 text-emerald-800',
@@ -59,7 +67,7 @@ function PostCard({ post, onChange, weekDone }) {
     <Card className="rounded-2xl border-border p-4 space-y-3" data-testid={`social-post-${post.slot}`}>
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-xs text-muted-foreground">{post.scheduled_date} · {KIND_LABEL[post.kind] || post.kind}</p>
+          <p className="text-xs text-muted-foreground">{post.scheduled_date} · {FORMAT_LABEL[post.script?.format] || KIND_LABEL[post.kind] || post.kind}</p>
           <p className="font-semibold leading-snug">{post.hook}</p>
         </div>
         <span className={cn('text-xs px-2 py-0.5 rounded-full capitalize', STATUS_STYLE[post.status])}>{post.status}</span>

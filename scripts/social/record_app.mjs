@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// With --flow it instead writes the frames of a screen recording (searching the library,
+// opening the workout, scrolling its exercises) plus frames.txt ("file seconds" lines).
+//
 // Captures sharp (2x) phone-sized stills of a workout's detail sheet in the live app's
 // library, for the closing "app screen" scene of a reel. Signs in as the seeded demo
 // athlete from scripts/seed-test-data.sql. Read-only: it searches and opens the detail
@@ -13,7 +16,8 @@ import { createClient } from '@supabase/supabase-js';
 import { loadEnvLocal } from './lib/env.mjs';
 
 loadEnvLocal();
-const [workoutName, outDir, baseUrl = process.env.APP_URL || 'https://raphyzone.pages.dev'] = process.argv.slice(2);
+const flow = process.argv.includes('--flow');
+const [workoutName, outDir, baseUrl = process.env.APP_URL || 'https://raphyzone.pages.dev'] = process.argv.slice(2).filter((a) => a !== '--flow');
 if (!workoutName || !outDir) { console.error('usage: record_app.mjs <workout name> <outDir> [baseUrl]'); process.exit(1); }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -32,27 +36,62 @@ const storageKey = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-toke
 await context.addInitScript(({ k, v }) => localStorage.setItem(k, v), { k: storageKey, v: JSON.stringify(data.session) });
 const page = await context.newPage();
 await page.goto(`${baseUrl}/workouts`, { waitUntil: 'networkidle' });
-await page.getByPlaceholder('Search workouts…').fill(workoutName);
+const search = page.getByPlaceholder('Search workouts…');
+const frames = [];
+// Each frame is a full-resolution screenshot shown for `seconds`: sharper than a video capture.
+const frame = async (seconds) => {
+  if (!flow) return;
+  // never record a loading spinner
+  await page.locator('.animate-spin').first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  const file = `f${String(frames.length).padStart(3, '0')}.png`;
+  await page.screenshot({ path: path.join(outDir, file) });
+  frames.push(`${file} ${seconds}`);
+};
+if (flow) {
+  await search.waitFor({ timeout: 15000 });
+  await page.waitForTimeout(800);
+  await frame(1.2);
+  await search.click();
+  for (const ch of workoutName) {
+    await search.press(ch === ' ' ? 'Space' : ch);
+    await page.waitForTimeout(120);
+    await frame(0.12);
+  }
+} else await search.fill(workoutName);
 const card = page.getByText(workoutName, { exact: true }).first();
 await card.waitFor({ timeout: 15000 });
+await page.waitForTimeout(flow ? 800 : 0);
+await frame(1.0);
 await card.click();
 const sheet = page.getByRole('dialog');
 await sheet.waitFor({ timeout: 10000 });
 await page.waitForTimeout(1800);
 await page.evaluate(() => document.activeElement?.blur());
 
+const scrollSheet = (fraction) => sheet.evaluate((el, f) => {
+  const box = [el, ...el.querySelectorAll('*')].find((n) => n.scrollHeight > n.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(n).overflowY));
+  if (!box) return false;
+  const before = box.scrollTop;
+  box.scrollBy(0, box.clientHeight * f);
+  return box.scrollTop !== before;
+}, fraction);
+
+if (flow) {
+  await frame(1.8);
+  for (let i = 0; i < 24 && await scrollSheet(0.06); i++) await frame(0.12);
+  await frame(1.5);
+  fs.writeFileSync(path.join(outDir, 'frames.txt'), `${frames.join('\n')}\n`);
+  await browser.close();
+  console.log(`Captured a ${frames.length}-frame recording for ${workoutName}`);
+  process.exit(0);
+}
+
 const shots = [];
 for (let i = 0; i < 3; i++) {
   const file = path.join(outDir, `app-${i + 1}.png`);
   await page.screenshot({ path: file });
   shots.push(file);
-  const scrolled = await sheet.evaluate((el) => {
-    const box = [el, ...el.querySelectorAll('*')].find((n) => n.scrollHeight > n.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(n).overflowY));
-    if (!box) return false;
-    const before = box.scrollTop;
-    box.scrollBy(0, box.clientHeight * 0.7);
-    return box.scrollTop !== before;
-  });
+  const scrolled = await scrollSheet(0.7);
   await page.waitForTimeout(500);
   if (!scrolled) break;
 }

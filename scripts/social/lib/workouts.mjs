@@ -72,7 +72,10 @@ const NAME_HINTS = [
 ];
 
 function nameEquipmentHints(name) {
-  return name ? NAME_HINTS.filter(([re]) => re.test(name)).map(([, token]) => token) : [];
+  if (!name) return [];
+  // "Dumbbell Push Press" or "Kettlebell Snatch" need no barbell, whatever the lift's name suggests
+  const otherWeight = /dumbbell|\bdb\b|kettlebell|\bkb\b/i.test(name) && !/barbell/i.test(name);
+  return NAME_HINTS.filter(([re, token]) => re.test(name) && !(token === 'barbell' && otherWeight)).map(([, token]) => token);
 }
 
 function workoutEquipmentTokens(w, blocks) {
@@ -176,4 +179,12 @@ export function isTrulyEquipmentFree(w) {
 
 export function isGentle(w) {
   return /mobility/i.test(w.modality || '') || (w.difficulty === 'beginner' && !/emom|for_time|amrap|tabata/i.test(w.workout_format || ''));
+}
+
+// Only workouts that can be shown in full: one block, a few exercises each with a
+// name and an amount, and a real workout name.
+export function featurable(w) {
+  if (!w.minutes || !w.name || /^\d|\bwork\b.*\brest\b/i.test(w.name) || w.blocks.length !== 1) return false;
+  const steps = w.blocks[0].steps.filter((s) => s.step_type !== 'rest');
+  return steps.length >= 3 && steps.length <= 10 && steps.every((s) => s.name && s.prescription_value);
 }

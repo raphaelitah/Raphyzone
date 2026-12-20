@@ -6,6 +6,8 @@ For each draft reel post with render_status='pending':
   -> "workout card" scene built from the real catalog data in post.script.workout
   -> app screen scene (live capture of the workout in the Raphyzone app)
   -> end card, with CC0 music underneath. No voiceover: music + on-screen text only. Output: 1080x1920 H.264/AAC, <= 90 s.
+Scripts with v >= 2 are short (7-15 s): exactly the scripted scenes (story footage,
+the workout card, or an app screen recording) followed by a brief end card.
 Uploads the MP4 (+ a cover PNG) to the social-assets bucket and records the URLs on the post.
 
   --sample DIR       render a built-in sample reel into DIR (no Supabase needed)
@@ -36,6 +38,7 @@ ROOT = Path(__file__).resolve().parent
 W, H, FPS = 1080, 1920, 30
 MAX_SECONDS = 88          # Instagram reels via API: 3-90 s
 END_CARD_SECONDS = 2.5
+SHORT_END_SECONDS = 2.0   # end card of the short (v2) reels
 MIN_TEXT_SECONDS = 3.0    # enough time to read the on-screen text
 CARD_SECONDS = 5.5
 APP_SECONDS = 5.5
@@ -78,15 +81,21 @@ def add_credit(overlay, text):
     return overlay
 
 
-def workout_card(facts):
+def workout_card(facts, headline=None):
     img = Image.new("RGB", (W, H), ri.INK)
     d = ImageDraw.Draw(img)
     d.ellipse([W - 600, -300, W + 300, 600], fill=ri.INDIGO_DARK)
     ri.logo(d, 88, 110, 72)
     d.text((184, 126), "@raphyzone", font=ri.font(36, 700), fill=ri.WHITE)
-    d.text((88, 300), "TODAY'S WORKOUT", font=ri.font(38, 800), fill=ri.ACCENT)
-    tf, tl, ts = ri.fit(d, facts["name"], W - 176, 300, 120, 64, 800, 1.05)
-    y = ri.draw_lines(d, tl, tf, ts, 88, 360, ri.WHITE, 1.05) + 10
+    if headline:  # the hook sits above the list, so the first frame says why to stay
+        hf, hl, hs = ri.fit(d, headline, W - 176, 220, 76, 48, 800, 1.08)
+        top = ri.draw_lines(d, hl, hf, hs, 88, 250, ri.ACCENT, 1.08) + 30
+        name_size = 96
+    else:
+        d.text((88, 300), "TODAY'S WORKOUT", font=ri.font(38, 800), fill=ri.ACCENT)
+        top, name_size = 360, 120
+    tf, tl, ts = ri.fit(d, facts["name"], W - 176, 260, name_size, 56, 800, 1.05)
+    y = ri.draw_lines(d, tl, tf, ts, 88, top, ri.WHITE, 1.05) + (30 if headline else 10)
     meta = " · ".join(x for x in [f"{int(facts['minutes'])} min" if facts.get("minutes") else None, (str(facts.get("format") or "").upper() if len(str(facts.get("format") or "")) <= 5 else str(facts.get("format") or "").title()) or None, ", ".join(facts.get("equipment") or []).title() or None] if x)
     mf, ml, ms = ri.fit(d, meta, W - 176, 140, 44, 30, 600)
     y = ri.draw_lines(d, ml, mf, ms, 88, y, ri.MUTED_ON_INK) + 36
@@ -328,8 +337,24 @@ def mix_music(video, music, start, total, out):
          "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-b:a", "160k", "-movflags", "+faststart", out])
 
 
+def build_recording(out, d, flow_dir, headline):
+    """The app recording (frames + frames.txt from record_app.mjs --flow), framed like a phone and timed to d seconds."""
+    rows = [line.split() for line in (flow_dir / "frames.txt").read_text().splitlines() if line.strip()]
+    scale = d / sum(float(sec) for _, sec in rows)
+    lines = []
+    for name, sec in rows:
+        framed = flow_dir / f"framed_{name}"
+        app_scene_frame(flow_dir / name, headline).save(framed)
+        lines += [f"file '{framed.as_posix()}'", f"duration {float(sec) * scale:.4f}"]
+    lines.append(lines[-2])  # the concat demuxer needs the last file twice to honour its duration
+    lst = flow_dir / "list.txt"
+    lst.write_text("\n".join(lines) + "\n")
+    run([ffmpeg_exe(), "-y", "-f", "concat", "-safe", "0", "-i", lst, "-filter_complex",
+         f"[0:v]fps={FPS},format=yuv420p[v];{silent_audio_chain(d)}", "-map", "[v]", "-map", "[a]", "-t", f"{d:.3f}"] + ENC + [out])
+
+
 # ---------- reel assembly ----------
-def render_reel(post, work, app_shot_fn):
+def render_reel(post, work, app_shot_fn, app_flow_fn=None):
     """Returns (mp4_path, cover_png_path, music_title)."""
     work = Path(work)
     script = post["script"]
@@ -338,10 +363,21 @@ def render_reel(post, work, app_shot_fn):
     used_clips = set()
     used_stills = set()
     parts = []
+    short = int(script.get("v") or 1) >= 2
 
     # 1. story scenes from the LLM script: each caption sits over a background that shows what it is talking about
     for i, sc in enumerate(script["scenes"]):
         d = max(float(sc.get("seconds", 4)), MIN_TEXT_SECONDS)
+        if short and sc.get("visual") in ("workout", "app"):
+            out = work / f"scene{i}.mp4"
+            if sc["visual"] == "workout":
+                card = work / f"card{i}.png"
+                workout_card(facts, sc.get("on_screen_text")).save(card)
+                build_scene(out, d, card, fade=i > 0)
+            else:  # no recording means no reel: the recording is the whole point of this format
+                build_recording(out, d, app_flow_fn(facts["name"]), sc.get("on_screen_text") or post["hook"])
+            parts.append(out)
+            continue
         visual = scene_visual(sc, i, facts)
         query = sc.get("footage_query") or "gym workout"
         clip = find_clip(query, d, f"{seed}{i}", used_clips) if visual == "plain" else None
@@ -367,8 +403,8 @@ def render_reel(post, work, app_shot_fn):
                     kenburns=bool(still), fade=i > 0)
         parts.append(out)
 
-    # 2. workout card, straight from catalog data
-    if facts:
+    # 2. workout card, straight from catalog data (short reels only show what is scripted)
+    if facts and not short:
         card = work / "card.png"
         workout_card(facts).save(card)
         out = work / "scene_card.mp4"
@@ -376,7 +412,7 @@ def render_reel(post, work, app_shot_fn):
         parts.append(out)
 
     # 3. app screen (live capture)
-    shot = app_shot_fn(facts["name"]) if facts else None
+    shot = app_shot_fn(facts["name"]) if facts and not short else None
     if shot:
         frame = work / "app.png"
         app_scene_frame(shot, script["app_scene"].get("headline") or "Pick it. Press start.").save(frame)
@@ -388,7 +424,7 @@ def render_reel(post, work, app_shot_fn):
     ec = work / "end.png"
     end_card().save(ec)
     out = work / "scene_end.mp4"
-    build_scene(out, END_CARD_SECONDS, ec)
+    build_scene(out, SHORT_END_SECONDS if short else END_CARD_SECONDS, ec)
     parts.append(out)
 
     joined = work / "joined.mp4"
@@ -414,6 +450,17 @@ def render_reel(post, work, app_shot_fn):
         print(f"cover frame extraction failed ({e}); using the hook card")
         cover_frame(post["hook"]).save(cover)
     return final, cover, title
+
+
+def app_flow(work, base_url):
+    def fn(workout_name):
+        out = Path(work) / "flow"
+        p = subprocess.run(["node", str(ROOT / "record_app.mjs"), "--flow", workout_name, str(out)] + ([base_url] if base_url else []),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240, cwd=ROOT.parent.parent)
+        if p.returncode:
+            raise RuntimeError(f"app recording failed: {p.stderr[-400:]}")
+        return out
+    return fn
 
 
 def app_capture(work, base_url):
@@ -486,7 +533,7 @@ def main():
     if a.sample:
         Path(a.sample).mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
-            final, cover, music = render_reel(SAMPLE, tmp, app_capture(tmp, base_app))
+            final, cover, music = render_reel(SAMPLE, tmp, app_capture(tmp, base_app), app_flow(tmp, base_app))
             (Path(a.sample) / "sample-reel.mp4").write_bytes(Path(final).read_bytes())
             (Path(a.sample) / "sample-cover.png").write_bytes(Path(cover).read_bytes())
         print(f"Sample reel written to {a.sample} (music: {music})")
@@ -512,7 +559,7 @@ def main():
         tag = f"{post['week_start']}/slot{post['slot']}"
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                final, cover, music = render_reel(post, tmp, app_capture(tmp, base_app))
+                final, cover, music = render_reel(post, tmp, app_capture(tmp, base_app), app_flow(tmp, base_app))
                 prefix = f"{post['week_start']}/{post['slot']}-{post['kind']}"
                 if a.local:
                     Path(a.local, prefix).mkdir(parents=True, exist_ok=True)
