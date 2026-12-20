@@ -186,5 +186,7 @@ export function isGentle(w) {
 export function featurable(w) {
   if (!w.minutes || !w.name || /^\d|\bwork\b.*\brest\b/i.test(w.name) || w.blocks.length !== 1) return false;
   const steps = w.blocks[0].steps.filter((s) => s.step_type !== 'rest');
+  // partner splits and "then 7 rounds of..." structures cannot be read from a list of exercises
+  if (steps.some((s) => /partner|\bteams?\b|\bthen\b/i.test(s.notes || ''))) return false;
   return steps.length >= 3 && steps.length <= 10 && steps.every((s) => s.name && s.prescription_value);
 }

@@ -41,6 +41,8 @@ const frames = [];
 // Each frame is a full-resolution screenshot shown for `seconds`: sharper than a video capture.
 const frame = async (seconds) => {
   if (!flow) return;
+  // the demo account may have a session in progress: keep its "Resume ..." banner out of the recording
+  await page.evaluate(() => document.querySelectorAll('button.sticky').forEach((b) => { if (/^Resume /.test(b.textContent.trim())) b.style.display = 'none'; }));
   // never record a loading spinner
   await page.locator('.animate-spin').first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
   const file = `f${String(frames.length).padStart(3, '0')}.png`;

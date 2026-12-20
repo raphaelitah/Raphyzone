@@ -12,6 +12,14 @@ from reel_audio import CACHE, UA, download
 _GENERIC = {"man", "woman", "person", "people", "guy", "girl", "young", "adult", "a", "the", "in", "at", "of", "on", "with", "and", "to"}
 
 
+# Never put behind a workout joke, whatever the search matched on.
+_OFF_LIMITS = re.compile(r"\b(pray|prayer|praying|mosque|church|temple|worship|religio\w*|muslim|islam\w*|christian|barber\w*|shav\w*|facial|salon|massage|hospital|surg\w*|patient|funeral|blood|gun|weapon)\b", re.I)
+
+
+def suitable(text):
+    return not _OFF_LIMITS.search(text or "")
+
+
 def _words(text):
     return {w for w in re.findall(r"[a-z]+", text.lower())}
 
@@ -47,7 +55,8 @@ def _pexels(query, min_seconds, seed, used):
     if not videos:
         return None
     # the clip's url slug describes it ("man-using-phone-in-gym-123/"): drop clips that share no content word with the query
-    videos = [v for v in videos if relevant(query, v.get("url", "").rstrip("/").rsplit("/", 1)[-1].replace("-", " "))]
+    videos = [v for v in videos if relevant(query, v.get("url", "").rstrip("/").rsplit("/", 1)[-1].replace("-", " "))
+              and suitable(v.get("url", "").replace("-", " "))]
     if not videos:
         return None
     videos.sort(key=lambda v: (-relevance(query, v["url"].rstrip("/").rsplit("/", 1)[-1].replace("-", " ")), hashlib.sha1(f"{seed}{v['id']}".encode()).hexdigest()))
@@ -80,7 +89,7 @@ def _pixabay(query, min_seconds, seed, used):
         return None
 
     hits = [h for h in r.json().get("hits", []) if f"pixabay{h['id']}" not in used and h.get("duration", 0) >= min(min_seconds, 6) and portrait_file(h)
-            and relevant(query, h.get("tags", ""))]  # tags must share a content word with the query
+            and relevant(query, h.get("tags", "")) and suitable(h.get("tags", ""))]  # tags must share a content word with the query
     if not hits:
         return None  # no relevant portrait clip: the next provider (Pexels portrait, then Unsplash) takes over
     hits.sort(key=lambda h: (-relevance(query, h.get("tags", "")), hashlib.sha1(f"{seed}{h['id']}".encode()).hexdigest()))
@@ -111,7 +120,11 @@ def find_still(query, seed, used):
     if not key:
         return None, None
     try:
-        photos = unsplash._search(key, query, used)
+        def about(x):
+            return " ".join(str(v) for v in (x.get("alt_description"), x.get("description"), (x.get("slug") or "").replace("-", " ")) if v)
+
+        # same relevance bar as video clips; with nothing on topic the brand background is better
+        photos = [x for x in unsplash._search(key, query, used) if relevant(query, about(x)) and suitable(about(x))]
         if not photos:
             return None, None
         p = min(photos, key=lambda x: unsplash._digest(f"{seed}{x['id']}"))
