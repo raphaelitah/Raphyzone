@@ -1,10 +1,12 @@
 name: Instagram publisher
 
-# Daily 16:00 UTC: publish the next approved + rendered post that is due.
+# Publish the next approved + rendered post that is due, at most one per day.
+# Started on time (16:00 and 18:00 UTC) by the database job 'social-publish' through the
+# triggerSocialPublish edge function; the schedule below is only a backup (it runs late).
 # Needs repo secrets SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, INSTAGRAM_ACCESS_TOKEN.
 on:
   schedule:
-    - cron: '0 16 * * *'
+    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       dry:

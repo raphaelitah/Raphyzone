@@ -1,17 +1,22 @@
-// Daily publisher: posts every approved, rendered social_posts row whose
-// scheduled_date is today or earlier (so a missed day catches up, oldest first,
-// max 1 per run to stay well inside Instagram's limits and the one-a-day plan).
+// Publisher: posts the oldest approved, rendered social_posts row that is due (so a
+// missed day catches up), at most one per publishing window (lib/publishWindow.mjs),
+// so it is safe to run several times a day.
 //   node scripts/social/publish-due.mjs [--dry]
 import { getServiceClient } from './lib/env.mjs';
 import { getToken, publishPost } from './lib/instagram.mjs';
+import { publishWindow } from './lib/publishWindow.mjs';
 
 const dry = process.argv.includes('--dry');
 const supabase = getServiceClient();
-const today = new Date().toISOString().slice(0, 10);
+const { dueDate, start } = publishWindow();
+
+const { data: done, error: doneErr } = await supabase.from('social_posts').select('id').gte('published_at', start).limit(1);
+if (doneErr) throw doneErr;
+if (done.length) { console.log('Already published today.'); process.exit(0); }
 
 const { data: posts, error } = await supabase.from('social_posts').select('*')
   .eq('status', 'approved').eq('render_status', 'rendered').is('ig_media_id', null)
-  .lte('scheduled_date', today).order('scheduled_date').order('slot').limit(1);
+  .lte('scheduled_date', dueDate).order('scheduled_date').order('slot').limit(1);
 if (error) throw error;
 if (!posts.length) { console.log('Nothing due.'); process.exit(0); }
 
