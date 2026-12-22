@@ -40,6 +40,20 @@ export async function waitReady(id, token, { tries = 40, delayMs = 5000 } = {}) 
   throw new Error('Timed out waiting for media container.');
 }
 
+// Instagram can report a container FINISHED and still answer "Media ID is not available"
+// for a little while. Nothing is created by that answer, so retrying cannot double post.
+export async function postWhenAvailable(path, token, params, { tries = 6, delayMs = 10000 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await post(path, token, params);
+    } catch (e) {
+      if (i >= tries || !/Media ID is not available/i.test(e.message)) throw e;
+      console.log(`${path}: media not available yet, retry ${i}/${tries - 1}`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+
 const isVideo = (u) => /\.(mp4|mov)(\?|$)/i.test(u);
 
 export function postCaption(p) {
@@ -65,8 +79,8 @@ export async function publishPost(p, token) {
       await waitReady(c, token);
       children.push(c);
     }
-    creation = (await post('/me/media', token, { media_type: 'CAROUSEL', children: children.join(','), caption })).id;
+    creation = (await postWhenAvailable('/me/media', token, { media_type: 'CAROUSEL', children: children.join(','), caption })).id;
   }
   await waitReady(creation, token);
-  return (await post('/me/media_publish', token, { creation_id: creation })).id;
+  return (await postWhenAvailable('/me/media_publish', token, { creation_id: creation })).id;
 }
