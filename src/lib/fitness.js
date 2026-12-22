@@ -16,6 +16,16 @@ export const isRunningWorkout = (workout) => workout?.sub_modality === RUNNING_S
 // distance-trackable cardio. Require the cardio modality too.
 export const isRunningExercise = (exercise) => exercise?.movement_pattern === RUNNING_MOVEMENT_PATTERN && exercise?.modality === RUNNING_MODALITY;
 
+// Average speed of a logged run. Logged distance is per set and the time is the
+// exercise's total, so total distance is distance x sets.
+export const averageSpeedKmh = (distanceKm, sets, seconds) => {
+  const km = Number(distanceKm) * Math.max(1, Number(sets) || 1);
+  const sec = Number(seconds);
+  if (!(km > 0) || !(sec > 0)) return null;
+  return km / (sec / 3600);
+};
+export const formatSpeedKmh = (kmh) => (kmh == null ? null : `${kmh.toFixed(2)} km/h`);
+
 export const EQUIPMENT_GROUPS = [
   { label: 'Free Weights', items: ['Barbell', 'EZ Bar', 'Dumbbells', 'Adjustable Dumbbells', 'Kettlebell', 'Weight Plates'] },
   { label: 'Machines', items: ['Smith Machine', 'Leg Press', 'Hack Squat Machine', 'Cable Crossover', 'Lat Pulldown', 'Seated Cable Row', 'Chest Press Machine', 'Shoulder Press Machine', 'Leg Extension', 'Leg Curl', 'Pec Deck', 'Calf Raise', 'Hip Thrust', 'Back Extension', 'Assisted Pull-up'] },

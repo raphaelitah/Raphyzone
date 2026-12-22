@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Clock, Loader2, Pencil, Save } from 'lucide-react';
 import { parseISO, format } from 'date-fns';
-import { DIFFICULTY_META, isRunningExercise } from '@/lib/fitness';
+import { DIFFICULTY_META, isRunningExercise, averageSpeedKmh, formatSpeedKmh } from '@/lib/fitness';
 import { cn } from '@/lib/utils';
 import { buildBlocksByWorkout, buildBlockExercisesByBlock } from '@/lib/workoutStructure';
 import { useToast } from '@/components/ui/use-toast';
@@ -534,6 +534,7 @@ function ExercisePerformanceRow({ es, unilateral = false, className = '' }) {
   // repeat it like the rep rows do and show sub-km distances in metres.
   const distanceText = es.distance_km < 1 ? `${Math.round(es.distance_km * 1000)}m` : `${es.distance_km}km`;
   const primaryLabel = isRun ? `${es.sets > 1 ? `${es.sets} × ` : ''}${distanceText}` : repsLabel;
+  const speedLabel = isRun && !es.skipped ? formatSpeedKmh(averageSpeedKmh(es.distance_km, es.sets, timeSec)) : null;
   const weightLabel = isRun ? null : es.max_weight > 0 ? `${es.max_weight}kg` : es.max_weight === 0 ? 'Bodyweight' : null;
   return (
     <Card className={cn('rounded-xl border-border p-3', className)}>
@@ -543,7 +544,12 @@ function ExercisePerformanceRow({ es, unilateral = false, className = '' }) {
           ? <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">Skipped (time cap)</span>
           : es.reps_completed != null
             ? <span className="text-sm font-semibold shrink-0">{es.reps_completed}{es.reps_planned != null ? ` / ${es.reps_planned}` : ''} reps</span>
-            : primaryLabel && <span className="text-sm font-semibold shrink-0">{primaryLabel}</span>}
+            : primaryLabel && (
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <span className="text-sm font-semibold">{primaryLabel}</span>
+                {speedLabel && <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">{speedLabel}</span>}
+              </div>
+            )}
       </div>
       <div className="flex items-center gap-x-3 gap-y-1 mt-1.5 flex-wrap text-xs text-muted-foreground">
         {weightLabel && (

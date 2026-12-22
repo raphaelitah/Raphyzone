@@ -15,6 +15,8 @@ import {
   youtubeEmbedUrl,
   isRunningWorkout,
   isRunningExercise,
+  averageSpeedKmh,
+  formatSpeedKmh,
 } from './fitness';
 
 describe('workoutFormatMatches', () => {
@@ -178,5 +180,19 @@ describe('week start day', () => {
     expect(getWeekStartDay()).toBe('Monday');
     expect(orderedWeekDays('Sunday')[0]).toBe('Sunday');
     expect(orderedWeekDays('Sunday')[6]).toBe('Saturday');
+  });
+});
+
+describe('averageSpeedKmh / formatSpeedKmh', () => {
+  it('divides distance by time and shows two decimals', () => {
+    expect(formatSpeedKmh(averageSpeedKmh(6.52, 1, 3600))).toBe('6.52 km/h');
+  });
+  it('multiplies per-set distance by sets', () => {
+    expect(averageSpeedKmh(0.3, 4, 360)).toBeCloseTo(12, 5);
+  });
+  it('returns null without distance or time', () => {
+    expect(averageSpeedKmh(null, 1, 3600)).toBeNull();
+    expect(averageSpeedKmh(5, 1, 0)).toBeNull();
+    expect(formatSpeedKmh(null)).toBeNull();
   });
 });
