@@ -57,6 +57,8 @@ function builder(table) {
   };
   return api;
 }
+// Watch data has its own browser test (tests/e2e/garmin-link.spec.js).
+vi.mock('@/components/GarminSessionCard', () => ({ default: () => null }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: (t) => builder(t), rpc: vi.fn() } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ isPremium: true }) }));

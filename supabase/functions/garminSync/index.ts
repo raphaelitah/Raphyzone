@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { getUserFromRequest } from '../_shared/auth.ts';
 import { getServiceClient } from '../_shared/supabaseAdmin.ts';
 import { corsHeaders } from '../_shared/cors.ts';
+import { findLinks } from '../_shared/garminLink.ts';
 import { fetchGarminData, getGarminToken, GarminKeyError } from '../_shared/garmin.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -26,14 +27,23 @@ async function syncUser(supabase: ReturnType<typeof getServiceClient>, userId: s
       ['garmin_activities', activities, 'user_id,activity_id'],
     ] as const) {
       if (!rows.length) continue;
-      const { error } = await supabase.from(table).upsert(rows, { onConflict: conflict });
+      // deno-lint-ignore no-explicit-any
+      const { error } = await supabase.from(table).upsert(rows as any[], { onConflict: conflict });
+      if (error) throw new Error(error.message);
+    }
+
+    const { links } = await findLinks(supabase, userId);
+    for (const l of links) {
+      const { error } = await supabase.from('garmin_activities')
+        .update({ session_id: l.sessionId, link_status: 'auto' })
+        .eq('user_id', userId).eq('activity_id', l.activityId);
       if (error) throw new Error(error.message);
     }
 
     await supabase.from('garmin_connections')
       .update({ status: 'connected', last_error: null, last_synced_at: new Date().toISOString() })
       .eq('user_id', userId);
-    return { ok: true, days: daily.length, activities: activities.length };
+    return { ok: true, days: daily.length, activities: activities.length, linked: links.length };
   } catch (error) {
     const message = (error as Error).message;
     await supabase.from('garmin_connections')

@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import SaveCustomWorkoutForm from '@/components/SaveCustomWorkoutForm';
 import UpgradeSheet from '@/components/UpgradeSheet';
+import GarminSessionCard from '@/components/GarminSessionCard';
 import { saveAsCustomWorkout, fetchOwnCustomNames, markSessionSavedAs, fetchSessionSavedAs } from '@/lib/customizeWorkout';
 import { sessionOverridesFromProgress } from '@/lib/sessionOverrides';
 import { groupSessionsByBlock, wasWorkedOn } from '@/lib/sessionGrouping';
@@ -326,6 +327,7 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
           </div>
         </SheetHeader>
         <div className="px-5 pb-8 space-y-5">
+          <GarminSessionCard sessionId={session.id} date={session.date} />
           <div className="flex flex-wrap gap-2">
             {session.elapsed_seconds != null && (
               <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
