@@ -12,6 +12,7 @@ import ProfileEditor from '@/components/ProfileEditor';
 import ExerciseNotifications from '@/components/ExerciseNotifications';
 import ProfileCalibrationCard from '@/components/ProfileCalibrationCard';
 import PlanCard from '@/components/PlanCard';
+import GarminCard from '@/components/GarminCard';
 import DeleteAccountDialog from '@/components/DeleteAccountDialog';
 import { getProfileCompleteness } from '@/lib/profileGaps';
 import { IconButton } from '@/components/ui/icon-button';
@@ -122,6 +123,8 @@ export default function Profile() {
       <ProfileCalibrationCard profile={profile} />
 
       <PlanCard />
+
+      <GarminCard />
 
       <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Settings</h2>
       <Card className="rounded-2xl border-border p-4 mb-5">
