@@ -35,13 +35,28 @@ test.describe('Watch activities on the dashboard', () => {
       start_time: now.toISOString(), raw: { startTimeLocal: `${today} 07:00:00` },
     });
     if (activity.error) throw new Error(activity.error.message);
+    const before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+    const older = await service.from('garmin_activities').insert({
+      user_id: userId, activity_id: 3, type: 'indoor_cardio', duration_s: 1800,
+      start_time: before.toISOString(), raw: { startTimeLocal: `${iso(before)} 07:00:00` },
+    });
+    if (older.error) throw new Error(older.error.message);
   });
 
   test.afterAll(async () => {
     if (!userId) return;
-    await service.from('garmin_activities').delete().eq('user_id', userId).eq('activity_id', 2);
+    await service.from('garmin_activities').delete().eq('user_id', userId).in('activity_id', [2, 3]);
     await service.from('garmin_connections').delete().eq('user_id', userId);
     if (planId) await service.from('weekly_plans').delete().eq('id', planId);
+  });
+
+  test('past weeks show their unmatched recordings too', async ({ page }) => {
+    await login(page);
+    await page.goto('/plan-history');
+    const card = page.getByTestId('watch-activity');
+    await expect(card.getByText('Indoor cardio')).toBeVisible();
+    await expect(card.getByText('30:00')).toBeVisible();
+    await expect(page.getByText('Strength training')).toHaveCount(0);
   });
 
   test('an unmatched recording shows as a simple card instead of rest', async ({ page }, info) => {

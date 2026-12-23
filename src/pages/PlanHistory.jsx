@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { Card } from '@/components/ui/card';
-import { ChevronLeft, ChevronRight, CheckCircle2, Clock, Dumbbell, Route, Moon, CalendarDays } from 'lucide-react';
+import PlanSlotCard from '@/components/PlanSlotCard';
+import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 import { mondayOf, nextMonday, fmtISO, fmtDate, parseDate, sameDay } from '@/lib/fitness';
-import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, workoutMinutes } from '@/lib/workoutStructure';
-import { cn } from '@/lib/utils';
+import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises } from '@/lib/workoutStructure';
 import WorkoutDetailSheet from '@/components/WorkoutDetailSheet';
 import SessionDetailSheet from '@/components/SessionDetailSheet';
+import WatchActivityCard from '@/components/WatchActivityCard';
+import { useWatchActivities } from '@/hooks/useWatchActivities';
+import { watchForDay } from '@/lib/watchDays';
 
 export default function PlanHistory() {
   const { user } = useAuth();
@@ -26,6 +29,8 @@ export default function PlanHistory() {
   const [selectedWorkout, setSelectedWorkout] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [sessionDetail, setSessionDetail] = useState(null);
+
+  const watchByDate = useWatchActivities(activeWeek, fmtISO(nextMonday(parseDate(activeWeek))));
 
   useEffect(() => {
     let active = true;
@@ -77,6 +82,14 @@ export default function PlanHistory() {
 
   const weekLabel = `${fmtDate(parseDate(activeWeek), 'd MMM')} – ${fmtDate(new Date(parseDate(activeWeek).getTime() + 6 * 86400000), 'd MMM')}`;
 
+  const watchCards = (date) => (watchByDate[date] || []).map((activity) => (
+    <WatchActivityCard
+      key={activity.activity_id}
+      activity={activity}
+      actions={<span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap">{fmtDate(parseDate(date), 'EEE · d MMM')}</span>}
+    />
+  ));
+
   return (
     <div className="px-5 pt-10">
       <header className="mb-6">
@@ -107,80 +120,36 @@ export default function PlanHistory() {
           <div className="w-8 h-8 border-4 border-muted border-t-brand rounded-full animate-spin" />
         </div>
       ) : !plan ? (
-        <Card className="rounded-2xl border-border p-6 text-center">
-          <p className="text-sm text-muted-foreground">No plan was built for this week.</p>
-        </Card>
+        <div className="space-y-2.5">
+          <Card className="rounded-2xl border-border p-6 text-center">
+            <p className="text-sm text-muted-foreground">No plan was built for this week.</p>
+          </Card>
+          {Object.keys(watchByDate).sort().flatMap(watchCards)}
+        </div>
       ) : (
         <div className="space-y-2.5">
-          {plan.workouts?.map((slot, i) => {
+          {plan.workouts?.map((slot, i, slots) => {
+            const { replacesRest } = watchForDay(slots.filter((s) => s.date === slot.date), watchByDate[slot.date]);
+            const isLastOfDay = !slots.slice(i + 1).some((s) => s.date === slot.date);
+            const wo = workouts[slot.workout_id];
+            const dateLabel = <span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap">{slot.day.slice(0, 3)} · {fmtDate(parseDate(slot.date), 'd MMM')}</span>;
             const done = !!slot.workout_id && sessions.some((s) => s.workout_id === slot.workout_id && sameDay(parseDate(s.date), parseDate(slot.date)));
             const doneSession = done ? sessions.find((s) => s.workout_id === slot.workout_id && sameDay(parseDate(s.date), parseDate(slot.date))) : null;
-
-            if (slot.slot_type === 'rest') {
-              return (
-                <Card key={i} className="rounded-2xl border-border bg-muted/30 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <Moon className="h-4 w-4" />
-                      <p className="font-medium">Rest</p>
-                    </div>
-                    <span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap">{slot.day.slice(0, 3)} · {fmtDate(parseDate(slot.date), 'd MMM')}</span>
-                  </div>
-                </Card>
-              );
-            }
-
-            if (slot.slot_type === 'activity' && !slot.workout_id) {
-              return (
-                <Card key={i} className="rounded-2xl border border-amber-200/60 bg-amber-50/30 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold truncate capitalize flex items-center gap-1.5">
-                        <Route className="h-4 w-4 text-amber-600 shrink-0" />
-                        {slot.activity || 'Activity'}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Activity day</p>
-                    </div>
-                    <span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap shrink-0">{slot.day.slice(0, 3)} · {fmtDate(parseDate(slot.date), 'd MMM')}</span>
-                  </div>
-                </Card>
-              );
-            }
-
-            const wo = workouts[slot.workout_id];
-            const exCount = wo ? countWorkoutExercises(wo, blocksByWorkout, blockExercisesByBlock) : 0;
-            const isGuidedActivity = slot.slot_type === 'activity';
             return (
-              <button
-                key={i}
-                onClick={() => { if (doneSession) { setSessionDetail(doneSession); } else { setSelectedWorkout(wo || null); setSelectedSlot(slot); } }}
-                className="w-full text-left"
-              >
-                <Card className={cn('rounded-2xl border p-4 transition-colors', done ? 'border-brand/30 bg-brand/5' : isGuidedActivity ? 'border-amber-200/60 bg-amber-50/30' : 'border-border')}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        {isGuidedActivity && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700 bg-amber-100 rounded px-1.5 py-0.5 capitalize shrink-0"><Route className="h-3 w-3" />{slot.activity}</span>
-                        )}
-                        <p className="font-semibold truncate">{wo?.name || slot.workout_name}</p>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{slot.modality || wo?.format_label || 'Workout'}</p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap">{slot.day.slice(0, 3)} · {fmtDate(parseDate(slot.date), 'd MMM')}</span>
-                      {done && <CheckCircle2 className="h-4 w-4 text-brand" />}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between mt-3">
-                    <div className="flex items-center gap-4 text-xs text-muted-foreground min-w-0">
-                      <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{workoutMinutes(wo) || '~45'} min</span>
-                      <span className="flex items-center gap-1 shrink-0"><Dumbbell className="h-3.5 w-3.5" />{exCount} {exCount === 1 ? 'Exercise' : 'Exercises'}</span>
-                      {wo?.workout_category && <span className="capitalize truncate">{wo.workout_category}</span>}
-                    </div>
-                  </div>
-                </Card>
-              </button>
+              <Fragment key={i}>
+                {!replacesRest && (
+                  <PlanSlotCard
+                    slot={slot}
+                    workout={wo}
+                    exerciseCount={wo ? countWorkoutExercises(wo, blocksByWorkout, blockExercisesByBlock) : 0}
+                    done={done}
+                    isPast={slot.date < fmtISO(new Date())}
+                    controls={dateLabel}
+                    onOpen={() => { if (doneSession) { setSessionDetail(doneSession); } else { setSelectedWorkout(wo || null); setSelectedSlot(slot); } }}
+                  />
+                )}
+                {isLastOfDay && watchCards(slot.date)}
+              </Fragment>
             );
           })}
         </div>

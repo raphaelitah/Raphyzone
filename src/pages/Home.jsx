@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useAthleteProfile } from '@/hooks/useAthleteProfile';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Play, Calendar, CalendarClock, Flame, Trophy, Sparkles, ChevronRight, CheckCircle2, Dumbbell, Clock, Route, Moon, RefreshCw, ArrowLeftRight, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Play, Calendar, CalendarClock, Flame, Trophy, Sparkles, ChevronRight, CheckCircle2, Route, Moon, RefreshCw, ArrowLeftRight, Loader2, Plus, Trash2 } from 'lucide-react';
 import { mondayOf, fmtISO, fmtDate, parseDate, sameDay } from '@/lib/fitness';
 import { formatWeight } from '@/lib/units';
 import { buildBlocksByWorkout, buildBlockExercisesByBlock, countWorkoutExercises, workoutMinutes } from '@/lib/workoutStructure';
@@ -18,8 +18,10 @@ import ReorderArrows from '@/components/ReorderArrows';
 import RestToWorkoutChoiceSheet from '@/components/RestToWorkoutChoiceSheet';
 import WorkoutSearchSheet from '@/components/WorkoutSearchSheet';
 import ProfileGapPrompt from '@/components/ProfileGapPrompt';
+import PlanSlotCard from '@/components/PlanSlotCard';
 import WatchActivityCard from '@/components/WatchActivityCard';
 import { useWatchActivities } from '@/hooks/useWatchActivities';
+import { watchForDay } from '@/lib/watchDays';
 import { useProfileGaps } from '@/hooks/useProfileGaps';
 import { handleAiQuotaError } from '@/lib/entitlements';
 
@@ -549,117 +551,62 @@ export default function Home() {
       </div>
     ) : card;
 
-    if (slot.slot_type === 'activity' && !slot.workout_id) {
-      return wrap(
-        <Card key={hasScheduled ? undefined : i} className={cn('rounded-2xl border p-4', isToday ? 'border-amber-300 bg-amber-50/50' : 'border-amber-200/60 bg-amber-50/30')}>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold truncate capitalize flex items-center gap-1.5">
-                <Route className="h-4 w-4 text-amber-600 shrink-0" />
-                {slot.activity || 'Activity'}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">Activity day</p>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              {hasSibling ? (
-                <button onClick={() => setRemoveConfirmFor(slot)} className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors" title="Remove">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              ) : (
-                <button onClick={() => setRestConfirmFor(slot)} className="p-1 rounded-md text-muted-foreground hover:text-brand hover:bg-brand/5 transition-colors" title="Make rest day">
-                  <Moon className="h-3.5 w-3.5" />
-                </button>
-              )}
-              <ReorderArrows index={i} length={plan.workouts.length} onUp={() => moveSlot(i, -1)} onDown={() => moveSlot(i, 1)} />
-            </div>
-          </div>
-          {(slot.suggested_workout_ids?.length > 0) && (
-            <button onClick={() => setSuggestFor(slot)} className="mt-3 text-xs font-medium text-amber-700 flex items-center gap-1">
-              <Sparkles className="h-3.5 w-3.5" /> {slot.suggested_workout_ids.length} guided suggestions
-            </button>
-          )}
-        </Card>
-      );
-    }
+    const key = hasScheduled ? undefined : i;
+    const reorder = <ReorderArrows index={i} length={plan.workouts.length} onUp={() => moveSlot(i, -1)} onDown={() => moveSlot(i, 1)} />;
+    const removeOrRest = hasSibling ? (
+      <button onClick={(e) => { e.stopPropagation(); setRemoveConfirmFor(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors" title="Remove">
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    ) : (
+      <button onClick={(e) => { e.stopPropagation(); setRestConfirmFor(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-brand hover:bg-brand/5 transition-colors" title="Make rest day">
+        <Moon className="h-3.5 w-3.5" />
+      </button>
+    );
 
     if (slot.slot_type === 'rest') {
-      const isPast = slot.date < todayISO;
+      return wrap(<PlanSlotCard key={key} slot={slot} isToday={isToday} isPast={slot.date < todayISO} controls={reorder} />);
+    }
+
+    if (slot.slot_type === 'activity' && !slot.workout_id) {
       return wrap(
-        <Card key={hasScheduled ? undefined : i} className={cn('rounded-2xl border p-4', isPast ? 'border-brand/30 bg-brand/5' : 'bg-muted/30', !isPast && (isToday ? 'border-border' : 'border-border/60'))}>
-          <div className="flex items-center justify-between gap-2">
-            <div className={cn('flex items-center gap-1.5', isPast ? 'text-brand' : 'text-muted-foreground')}>
-              <Moon className="h-4 w-4" />
-              <p className="font-medium">Rest</p>
-            </div>
-            <ReorderArrows index={i} length={plan.workouts.length} onUp={() => moveSlot(i, -1)} onDown={() => moveSlot(i, 1)} />
-          </div>
-        </Card>
+        <PlanSlotCard
+          key={key}
+          slot={slot}
+          isToday={isToday}
+          onSuggestions={() => setSuggestFor(slot)}
+          controls={<div className="flex items-center gap-1">{removeOrRest}{reorder}</div>}
+        />
       );
     }
 
     const wo = workouts[slot.workout_id];
-    const exCount = wo ? countWorkoutExercises(wo, blocksByWorkout, blockExercisesByBlock) : 0;
-    const isGuidedActivity = slot.slot_type === 'activity';
     const doneSession = done ? weekSessions.find((s) => s.workout_id === slot.workout_id && sameDay(parseDate(s.date), parseDate(slot.date))) : null;
     return wrap(
-      <div
-        key={hasScheduled ? undefined : i}
-        role="button"
-        tabIndex={0}
-        onClick={() => { if (doneSession) { setSessionDetail(doneSession); } else { setSelectedWorkout(wo || null); setSelectedSlot(slot); } }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (doneSession) { setSessionDetail(doneSession); } else { setSelectedWorkout(wo || null); setSelectedSlot(slot); } } }}
-        className="w-full text-left cursor-pointer"
-      >
-        <Card className={cn('rounded-2xl border p-4 transition-colors', done ? 'border-brand/30 bg-brand/5' : isToday ? 'border-brand' : isGuidedActivity ? 'border-amber-200/60 bg-amber-50/30 hover:border-amber-300' : 'border-border hover:border-foreground/20')}>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                {slot.manual && (
-                  <span className="inline-flex items-center text-[10px] font-medium text-emerald-700 bg-emerald-100 rounded px-1.5 py-0.5 shrink-0">Extra</span>
-                )}
-                {isGuidedActivity && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700 bg-amber-100 rounded px-1.5 py-0.5 capitalize shrink-0"><Route className="h-3 w-3" />{slot.activity}</span>
-                )}
-                <p className="font-semibold truncate">{wo?.name || slot.workout_name}</p>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{slot.modality || wo?.format_label || 'Workout'}</p>
-            </div>
-            <div className="flex flex-col items-end gap-1 shrink-0">
-              <div className="flex items-center gap-1">
-                {!done && (
-                  <button onClick={(e) => { e.stopPropagation(); findAlternative(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-brand hover:bg-brand/5 transition-colors">
-                    <ArrowLeftRight className="h-3 w-3" />
-                  </button>
-                )}
-                {hasSibling ? (
-                  <button onClick={(e) => { e.stopPropagation(); setRemoveConfirmFor(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors" title="Remove">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                ) : (
-                  <button onClick={(e) => { e.stopPropagation(); setRestConfirmFor(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-brand hover:bg-brand/5 transition-colors" title="Make rest day">
-                    <Moon className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                <ReorderArrows
-                  index={i}
-                  length={plan.workouts.length}
-                  onUp={() => (done ? setReorderConfirmFor({ index: i, dir: -1, slot }) : moveSlot(i, -1))}
-                  onDown={() => (done ? setReorderConfirmFor({ index: i, dir: 1, slot }) : moveSlot(i, 1))}
-                />
-              </div>
-              {done ? <CheckCircle2 className="h-4 w-4 text-brand shrink-0" /> : isToday ? <span className="h-2 w-2 rounded-full bg-brand shrink-0" /> : null}
-            </div>
+      <PlanSlotCard
+        key={key}
+        slot={slot}
+        workout={wo}
+        exerciseCount={wo ? countWorkoutExercises(wo, blocksByWorkout, blockExercisesByBlock) : 0}
+        done={done}
+        isToday={isToday}
+        onOpen={() => { if (doneSession) { setSessionDetail(doneSession); } else { setSelectedWorkout(wo || null); setSelectedSlot(slot); } }}
+        controls={(
+          <div className="flex items-center gap-1">
+            {!done && (
+              <button onClick={(e) => { e.stopPropagation(); findAlternative(slot); }} className="p-1 rounded-md text-muted-foreground hover:text-brand hover:bg-brand/5 transition-colors">
+                <ArrowLeftRight className="h-3 w-3" />
+              </button>
+            )}
+            {removeOrRest}
+            <ReorderArrows
+              index={i}
+              length={plan.workouts.length}
+              onUp={() => (done ? setReorderConfirmFor({ index: i, dir: -1, slot }) : moveSlot(i, -1))}
+              onDown={() => (done ? setReorderConfirmFor({ index: i, dir: 1, slot }) : moveSlot(i, 1))}
+            />
           </div>
-          <div className="flex items-center justify-between mt-3">
-            <div className="flex items-center gap-4 text-xs text-muted-foreground min-w-0">
-              <span className="flex items-center gap-1 shrink-0"><Clock className="h-3.5 w-3.5" />{workoutMinutes(wo) || '~45'} min</span>
-              <span className="flex items-center gap-1 shrink-0"><Dumbbell className="h-3.5 w-3.5" />{exCount} {exCount === 1 ? 'Exercise' : 'Exercises'}</span>
-              {wo?.workout_category && <span className="capitalize truncate">{wo.workout_category}</span>}
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-          </div>
-        </Card>
-      </div>
+        )}
+      />
     );
   };
 
@@ -826,8 +773,7 @@ export default function Home() {
               return groups.map((group, gi) => {
                 const isToday = group.date === todayISO;
                 // A day with a watch recording isn't a rest day: show what was done instead.
-                const watched = watchByDate[group.date] || [];
-                const replacesRest = watched.length > 0 && group.items.every(({ slot }) => slot.slot_type === 'rest');
+                const { watched, replacesRest } = watchForDay(group.items.map(({ slot }) => slot), watchByDate[group.date]);
                 return (
                   <div key={gi} className="space-y-2">
                     <div className="flex items-center justify-between px-1">
