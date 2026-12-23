@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import DurationInput from '@/components/DurationInput';
+import { fmtDuration } from '@/lib/duration';
 import { supabase } from '@/lib/supabaseClient';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -24,13 +25,6 @@ const CHART_COLORS = ['hsl(var(--brand))', '#10b981', '#f59e0b', '#ec4899', '#8b
 
 function fmtDateDDMM(iso) {
   try { return format(parseISO(iso), 'dd/MM/yyyy'); } catch { return iso || ''; }
-}
-function fmtDuration(sec) {
-  const s = Math.floor(sec || 0);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${m}:${String(ss).padStart(2, '0')}`;
 }
 function sessionDurationSeconds(exerciseSessions) {
   const total = (exerciseSessions || []).reduce((sum, es) => sum + (es.duration_seconds ?? es.elapsed_seconds ?? 0), 0);

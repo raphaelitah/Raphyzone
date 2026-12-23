@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { fmtDuration } from '@/lib/duration';
 import { supabase } from '@/lib/supabaseClient';
 
 const FIELDS = 'activity_id, session_id, name, type, duration_s, distance_m, avg_hr, max_hr, calories, training_load, local_start:raw->>startTimeLocal';
@@ -19,7 +20,8 @@ async function loadActivities(userId, sessionId, date) {
   };
 }
 
-const minutes = (s) => `${Math.round((s || 0) / 60)} min`;
+// Rounded first, so the watch's 2357.8s reads 39:18 like the app's own time.
+const clock = (s) => fmtDuration(Math.round(s || 0));
 
 // What the watch recorded for a completed workout. Renders nothing for users
 // without Garmin data.
@@ -45,7 +47,7 @@ export default function GarminSessionCard({ sessionId, date }) {
   };
 
   const stats = linked && [
-    ['Time', minutes(linked.duration_s)],
+    ['Time', clock(linked.duration_s)],
     ['Distance', linked.distance_m > 0 ? `${(linked.distance_m / 1000).toFixed(2)} km` : null],
     ['Avg HR', linked.avg_hr],
     ['Max HR', linked.max_hr],
@@ -75,7 +77,7 @@ export default function GarminSessionCard({ sessionId, date }) {
       ) : (
         sameDay.map((a) => (
           <div key={a.activity_id} className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">{a.local_start.slice(11, 16)} · {a.name} · {minutes(a.duration_s)}</span>
+            <span className="text-sm text-muted-foreground">{a.local_start.slice(11, 16)} · {a.name} · {clock(a.duration_s)}</span>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => link(a.activity_id, sessionId)} className="rounded-lg shrink-0">Link</Button>
           </div>
         ))
