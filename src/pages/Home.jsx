@@ -18,6 +18,8 @@ import ReorderArrows from '@/components/ReorderArrows';
 import RestToWorkoutChoiceSheet from '@/components/RestToWorkoutChoiceSheet';
 import WorkoutSearchSheet from '@/components/WorkoutSearchSheet';
 import ProfileGapPrompt from '@/components/ProfileGapPrompt';
+import WatchActivityCard from '@/components/WatchActivityCard';
+import { useWatchActivities } from '@/hooks/useWatchActivities';
 import { useProfileGaps } from '@/hooks/useProfileGaps';
 import { handleAiQuotaError } from '@/lib/entitlements';
 
@@ -82,6 +84,8 @@ export default function Home() {
   const [removeConfirmFor, setRemoveConfirmFor] = useState(null);
   const [reorderConfirmFor, setReorderConfirmFor] = useState(null);
   const { gap: profileGap, profile: gapProfile, answer: answerGap, dismiss: dismissGap } = useProfileGaps('home');
+
+  const watchByDate = useWatchActivities(fmtISO(mondayOf(new Date())));
 
   useEffect(() => {
     let active = true;
@@ -726,7 +730,7 @@ export default function Home() {
         </Card>
       )}
 
-      {todaySlot && todaySlot.slot_type === 'rest' && (
+      {todaySlot && todaySlot.slot_type === 'rest' && !watchByDate[todayISO] && (
         <Card className="rounded-2xl border-border bg-muted/40 p-5 mb-5">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Moon className="h-5 w-5" />
@@ -821,6 +825,9 @@ export default function Home() {
               });
               return groups.map((group, gi) => {
                 const isToday = group.date === todayISO;
+                // A day with a watch recording isn't a rest day: show what was done instead.
+                const watched = watchByDate[group.date] || [];
+                const replacesRest = watched.length > 0 && group.items.every(({ slot }) => slot.slot_type === 'rest');
                 return (
                   <div key={gi} className="space-y-2">
                     <div className="flex items-center justify-between px-1">
@@ -840,7 +847,16 @@ export default function Home() {
                       </button>
                     </div>
                     <div className="space-y-2.5">
-                      {group.items.map(({ slot, i }) => renderSlot(slot, i))}
+                      {!replacesRest && group.items.map(({ slot, i }) => renderSlot(slot, i))}
+                      {watched.map((activity, n) => (
+                        <WatchActivityCard
+                          key={activity.activity_id}
+                          activity={activity}
+                          actions={replacesRest && n === 0 ? (
+                            <ReorderArrows index={group.items[0].i} length={plan.workouts.length} onUp={() => moveSlot(group.items[0].i, -1)} onDown={() => moveSlot(group.items[0].i, 1)} />
+                          ) : null}
+                        />
+                      ))}
                     </div>
                   </div>
                 );

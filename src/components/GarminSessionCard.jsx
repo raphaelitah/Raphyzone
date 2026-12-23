@@ -42,6 +42,7 @@ export default function GarminSessionCard({ sessionId, date }) {
     setBusy(true);
     const { error } = await supabase.rpc('garmin_link_activity', { p_activity: activityId, p_session: session });
     if (error) toast({ title: 'Garmin', description: error.message, variant: 'destructive' });
+    queryClient.invalidateQueries({ queryKey: ['garminWeek', user.id] });
     await queryClient.invalidateQueries({ queryKey: ['garminSession', user.id] });
     setBusy(false);
   };

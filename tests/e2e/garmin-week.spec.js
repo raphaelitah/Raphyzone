@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+import { login, ATHLETE } from './fixtures/auth';
+import { makeApiClient } from './fixtures/apiClient';
+import { createClient } from '@supabase/supabase-js';
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Watch data can only be written by the service role, so this seeds with it.
+test.describe('Watch activities on the dashboard', () => {
+  test.skip(!process.env.SUPABASE_SERVICE_ROLE_KEY, 'needs SUPABASE_SERVICE_ROLE_KEY');
+  let service, userId, planId;
+
+  test.beforeAll(async () => {
+    service = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const api = makeApiClient();
+    userId = (await api.auth.signInWithPassword(ATHLETE)).data.user.id;
+    const now = new Date();
+    const today = iso(now);
+    const { data: athlete } = await service.from('athlete_profiles').select('week_start_day').eq('user_id', userId).maybeSingle();
+    const firstDay = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].indexOf(athlete?.week_start_day || 'Monday');
+    const weekStart = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - firstDay + 7) % 7)));
+    const existing = await service.from('weekly_plans').select('id').eq('user_id', userId).eq('week_start_date', weekStart);
+    if (!existing.data?.length) {
+      const day = now.toLocaleDateString('en-US', { weekday: 'long' });
+      const plan = await service.from('weekly_plans')
+        .insert({ user_id: userId, week_start_date: weekStart, status: 'approved', workouts: [{ day, date: today, slot_type: 'rest' }] })
+        .select('id').single();
+      if (plan.error) throw new Error(plan.error.message);
+      planId = plan.data.id;
+    }
+    const conn = await service.from('garmin_connections').upsert({ user_id: userId, status: 'needs_key' });
+    if (conn.error) throw new Error(conn.error.message);
+    const activity = await service.from('garmin_activities').insert({
+      user_id: userId, activity_id: 2, name: 'Somewhere Strength', type: 'strength_training', duration_s: 2357.8,
+      start_time: now.toISOString(), raw: { startTimeLocal: `${today} 07:00:00` },
+    });
+    if (activity.error) throw new Error(activity.error.message);
+  });
+
+  test.afterAll(async () => {
+    if (!userId) return;
+    await service.from('garmin_activities').delete().eq('user_id', userId).eq('activity_id', 2);
+    await service.from('garmin_connections').delete().eq('user_id', userId);
+    if (planId) await service.from('weekly_plans').delete().eq('id', planId);
+  });
+
+  test('an unmatched recording shows as a simple card instead of rest', async ({ page }, info) => {
+    await login(page);
+    await page.goto('/');
+    const card = page.getByTestId('watch-activity');
+    await expect(card.getByText('Strength training')).toBeVisible();
+    await expect(card.getByText('39:18')).toBeVisible();
+    await expect(page.getByText('Rest day', { exact: true })).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('week.png') });
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/week-${info.project.name}.png` });
+  });
+});
