@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, Legend } from 'recharts';
-import { Clock, Loader2, Pencil, Save } from 'lucide-react';
+import { Clock, Loader2, Pencil, Save, Watch } from 'lucide-react';
 import { parseISO, format } from 'date-fns';
 import { DIFFICULTY_META, isRunningExercise, averageSpeedKmh, formatSpeedKmh } from '@/lib/fitness';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,8 @@ import { useEntitlement } from '@/hooks/useEntitlement';
 import SaveCustomWorkoutForm from '@/components/SaveCustomWorkoutForm';
 import UpgradeSheet from '@/components/UpgradeSheet';
 import GarminSessionCard from '@/components/GarminSessionCard';
+import { useGarminSession } from '@/hooks/useGarminSession';
+import { watchHeadline } from '@/lib/watchHeadline';
 import { saveAsCustomWorkout, fetchOwnCustomNames, markSessionSavedAs, fetchSessionSavedAs } from '@/lib/customizeWorkout';
 import { sessionOverridesFromProgress } from '@/lib/sessionOverrides';
 import { groupSessionsByBlock, wasWorkedOn } from '@/lib/sessionGrouping';
@@ -40,6 +42,7 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
   const { toast } = useToast();
   const { user } = useAuth();
   const { isPremium } = useEntitlement();
+  const watch = watchHeadline(useGarminSession(session?.id, session?.date).data?.linked);
   const [sourceWorkout, setSourceWorkout] = useState(null);
   const [savingCustom, setSavingCustom] = useState(false); // the name form is open
   const [savedCustom, setSavedCustom] = useState(null); // { id, name } this session was already saved as
@@ -321,11 +324,15 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
           </div>
         </SheetHeader>
         <div className="px-5 pb-8 space-y-5">
-          <GarminSessionCard sessionId={session.id} date={session.date} />
           <div className="flex flex-wrap gap-2">
-            {session.elapsed_seconds != null && (
-              <span className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
-                <Clock className="h-3 w-3" /> {fmtDuration(session.elapsed_seconds)}
+            {(watch?.time || session.elapsed_seconds != null) && (
+              <span data-testid="session-time" className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
+                {watch?.time ? <Watch className="h-3 w-3" aria-label="From your watch" /> : <Clock className="h-3 w-3" />} {watch?.time || fmtDuration(session.elapsed_seconds)}
+              </span>
+            )}
+            {watch?.distance && (
+              <span data-testid="session-distance" className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
+                <Watch className="h-3 w-3" aria-label="From your watch" /> {watch.distance}
               </span>
             )}
             {session.overall_difficulty && (
@@ -334,6 +341,8 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
               </span>
             )}
           </div>
+
+          <GarminSessionCard sessionId={session.id} date={session.date} />
 
           {canSaveCustom && (
             <Card className="rounded-2xl border-brand/30 bg-brand/5 p-4">

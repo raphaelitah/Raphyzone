@@ -1,24 +1,14 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Watch } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
 import { fmtDuration } from '@/lib/duration';
+import { useGarminSession } from '@/hooks/useGarminSession';
+import { watchHeadline } from '@/lib/watchHeadline';
 import { supabase } from '@/lib/supabaseClient';
-
-const FIELDS = 'activity_id, session_id, name, type, duration_s, distance_m, avg_hr, max_hr, calories, training_load, local_start:raw->>startTimeLocal';
-
-async function loadActivities(userId, sessionId, date) {
-  const { data, error } = await supabase.from('garmin_activities').select(FIELDS)
-    .eq('user_id', userId).or(`session_id.eq.${sessionId},session_id.is.null`);
-  if (error) throw error;
-  return {
-    linked: data.find((a) => a.session_id === sessionId),
-    sameDay: data.filter((a) => !a.session_id && a.local_start?.slice(0, 10) === date),
-  };
-}
 
 // Rounded first, so the watch's 2357.8s reads 39:18 like the app's own time.
 const clock = (s) => fmtDuration(Math.round(s || 0));
@@ -29,11 +19,7 @@ export default function GarminSessionCard({ sessionId, date }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const { data } = useQuery({
-    queryKey: ['garminSession', user?.id, sessionId],
-    queryFn: () => loadActivities(user.id, sessionId, date),
-    enabled: !!user && !!sessionId,
-  });
+  const { data } = useGarminSession(sessionId, date);
 
   if (!data || (!data.linked && !data.sameDay.length)) return null;
   const { linked, sameDay } = data;
@@ -47,9 +33,11 @@ export default function GarminSessionCard({ sessionId, date }) {
     setBusy(false);
   };
 
+  // On runs, time and distance are the sheet's headline, so they aren't repeated here.
+  const headlined = watchHeadline(linked);
   const stats = linked && [
-    ['Time', clock(linked.duration_s)],
-    ['Distance', linked.distance_m > 0 ? `${(linked.distance_m / 1000).toFixed(2)} km` : null],
+    ['Time', headlined ? null : clock(linked.duration_s)],
+    ['Distance', !headlined && linked.distance_m > 0 ? `${(linked.distance_m / 1000).toFixed(2)} km` : null],
     ['Avg HR', linked.avg_hr],
     ['Max HR', linked.max_hr],
     ['Calories', linked.calories],

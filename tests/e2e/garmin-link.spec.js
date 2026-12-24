@@ -45,4 +45,15 @@ test.describe('Garmin workout matching', () => {
     await card.getByRole('button', { name: 'Link' }).click();
     await expect(card.getByText('From your watch')).toBeVisible();
   });
+
+  test('on a run, the watch time and distance are the headline', async ({ page }) => {
+    const run = await service.from('garmin_activities')
+      .update({ type: 'running', duration_s: 2357.8, distance_m: 7012 }).eq('user_id', userId).eq('activity_id', 1);
+    if (run.error) throw new Error(run.error.message);
+    await login(page);
+    await page.goto('/progress');
+    await page.getByText(name).first().click();
+    await expect(page.getByTestId('session-time')).toContainText('39:18');
+    await expect(page.getByTestId('session-distance')).toContainText('7.01 km');
+  });
 });
