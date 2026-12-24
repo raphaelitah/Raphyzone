@@ -8,14 +8,15 @@ on:
   workflow_dispatch:
 
 # E2E signs in against the real Supabase project's single seeded athlete account
-# (one in-progress workout session, one profile row) — two runs hitting it at
-# once race each other and cause spurious failures. This workflow-level group only
-# stops overlapping runs on the same ref; the e2e jobs below also share a
-# repo-wide group, because runs on different branches/PRs (or a PR and the main
-# push after its merge) hit the same account too.
+# (one in-progress workout session, one profile row), so two runs must never test at
+# once. A newer push cancels the older run on pull requests only: on main, a run cut
+# off mid-test skips its cleanup and leaves "E2E ..." items in the live database, so
+# it finishes and the next one waits (GitHub keeps only the newest waiting run). The
+# e2e jobs below also share a repo-wide group, because runs on different branches/PRs
+# (or a PR and the main push after its merge) hit the same account too.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
