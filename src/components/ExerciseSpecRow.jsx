@@ -1,6 +1,7 @@
 import { RefreshCw, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isRunningExercise } from '@/lib/fitness';
+import { suggestedWeight } from '@/lib/sharedLoad';
 
 export function Spec({ label, value, subtext = null, loading = false, onClick = null }) {
   return (
@@ -29,17 +30,19 @@ function displayReps(exercise, isRunning) {
 
 function displayWeight(exercise, requiresWeight) {
   if (!requiresWeight) return 'Bodyweight';
-  return exercise.target_weight ? exercise.target_weight + 'kg' + (exercise.details?.implement_count === 2 ? ' each' : '') : '—';
+  const weight = suggestedWeight(exercise);
+  return weight ? weight + 'kg' + (exercise.details?.implement_count === 2 ? ' each' : '') : '—';
 }
 
-// One-line "5 each · Bodyweight" summary for collapsed exercise rows.
+// One-line "5 each · Bodyweight" summary for collapsed exercise rows. A weight
+// shared by the whole block is stated once by BlockPanel, not on every row.
 export function exerciseSummary(exercise) {
   if (!exercise) return '';
   const isRunning = isRunningExercise(exercise.details);
   const reps = displayReps(exercise, isRunning);
   const parts = [];
   if (reps) parts.push(`${reps}${/^\d+$/.test(String(reps)) ? ' reps' : ''}`);
-  if (!isRunning) parts.push(displayWeight(exercise, exercise.details?.requires_load !== false));
+  if (!isRunning && exercise.shared_weight == null) parts.push(displayWeight(exercise, exercise.details?.requires_load !== false));
   return parts.join(' · ');
 }
 
@@ -62,6 +65,7 @@ export default function ExerciseSpecRow({ exercise, distanceKm = null, durationS
         <Spec
           label="Weight"
           value={displayWeight(exercise, requiresWeight)}
+          subtext={exercise.shared_weight != null ? 'whole block' : null}
           loading={weightLoading}
           onClick={requiresWeight && !exercise.target_weight ? onWeightClick : null}
         />

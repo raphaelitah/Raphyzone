@@ -107,6 +107,7 @@ export function buildFlatExerciseList(
         key: be.block_exercise_id,
         block_id: block.block_id,
         block_type: block.block_type || null,
+        shared_load: !!block.shared_load,
         workout_format: block.workout_format || null,
         block_rounds: block.rounds ?? null,
         time_cap_sec: block.time_cap_sec ?? null,

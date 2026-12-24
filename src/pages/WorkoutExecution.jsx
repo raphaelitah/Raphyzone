@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
+import { applySharedLoad, suggestedWeight } from '@/lib/sharedLoad';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
@@ -71,7 +72,9 @@ export default function WorkoutExecution() {
   const [searchParams] = useSearchParams();
   const targetDate = searchParams.get('date') || fmtISO(new Date());
   const [workout, setWorkout] = useState(null);
-  const [exercises, setExercises] = useState([]);
+  const [ownWeightExercises, setExercises] = useState([]);
+  // Blocks marked "Same weight throughout" show one weight across their movements.
+  const exercises = useMemo(() => applySharedLoad(ownWeightExercises), [ownWeightExercises]);
   const [index, setIndex] = useState(0);
   const [logs, setLogs] = useState({});
   const [loading, setLoading] = useState(true);
@@ -1008,7 +1011,7 @@ export default function WorkoutExecution() {
         user_id: userRef.current.id, workout_session_id: sessionIdRef.current, exercise_id: ex.exercise_id, exercise_name: ex.exercise_name,
         max_weight: log.bodyweight ? 0 : (log.max_weight ?? null), difficulty: log.difficulty || 'normal',
         note: [log.note || '', skippedNote].filter(Boolean).join(' '),
-        sets: ex.effective_sets ?? ex.sets, reps: ex.reps, target_weight: ex.target_weight,
+        sets: ex.effective_sets ?? ex.sets, reps: ex.reps, target_weight: suggestedWeight(ex),
         distance_km: log.distance_km ?? null, duration_seconds: log.duration_seconds ?? null,
         elapsed_seconds: Math.round(exerciseElapsedRef.current[key] || 0),
         order_index: ex.order ?? null,
@@ -1838,7 +1841,7 @@ export default function WorkoutExecution() {
                         {entry.bodyweight ? (
                           <div className="w-full mt-1 rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-lg font-semibold text-brand text-center">Bodyweight</div>
                         ) : (
-                          <input type="number" inputMode="decimal" value={entry.max_weight ?? ''} onChange={(ev) => updateBlockLogEntry(e.key, { max_weight: ev.target.value === '' ? null : Math.max(0, Number(ev.target.value)) })} placeholder={e.target_weight ? String(e.target_weight) : '0'} className="w-full mt-1 rounded-xl border border-border bg-background px-4 py-3 text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-brand" />
+                          <input type="number" inputMode="decimal" value={entry.max_weight ?? ''} onChange={(ev) => updateBlockLogEntry(e.key, { max_weight: ev.target.value === '' ? null : Math.max(0, Number(ev.target.value)) })} placeholder={suggestedWeight(e) ? String(suggestedWeight(e)) : '0'} className="w-full mt-1 rounded-xl border border-border bg-background px-4 py-3 text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-brand" />
                         )}
                       </div>
                     )}

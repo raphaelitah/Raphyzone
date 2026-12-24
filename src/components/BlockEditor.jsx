@@ -33,6 +33,7 @@ export default function BlockEditor({
     time_cap_sec: '',
     work_seconds: '',
     rest_seconds: '',
+    shared_load: false,
   });
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function BlockEditor({
       time_cap_sec: block.time_cap_sec?.toString() || '',
       work_seconds: block.work_seconds?.toString() || '',
       rest_seconds: block.rest_seconds?.toString() || '',
+      shared_load: !!block.shared_load,
     });
   }, [block]);
 
@@ -58,6 +60,7 @@ export default function BlockEditor({
       time_cap_sec: form.time_cap_sec ? parseInt(form.time_cap_sec, 10) : null,
       work_seconds: form.work_seconds ? parseInt(form.work_seconds, 10) : null,
       rest_seconds: form.rest_seconds ? parseInt(form.rest_seconds, 10) : null,
+      shared_load: form.shared_load,
     });
     setEditing(false);
   };
@@ -137,6 +140,10 @@ export default function BlockEditor({
               <Input type="number" value={form.rest_seconds} onChange={(e) => setForm({ ...form, rest_seconds: e.target.value })} placeholder="Tabata rest" className="mt-0.5" />
             </div>
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.shared_load} onChange={(e) => setForm({ ...form, shared_load: e.target.checked })} className="h-4 w-4 accent-brand" />
+            Same weight throughout
+          </label>
           <Button onClick={handleSave} size="sm" className="w-full rounded-lg bg-brand text-brand-foreground hover:bg-brand/90">Save block</Button>
         </div>
       )}

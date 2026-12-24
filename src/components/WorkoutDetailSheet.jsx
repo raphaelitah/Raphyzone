@@ -204,6 +204,7 @@ export default function WorkoutDetailSheet({ workout, open, onOpenChange, contex
                           <span className="text-xs font-medium text-muted-foreground capitalize">
                             {isAMRAPBlock(block) ? 'AMRAP' : block.block_type?.replace(/_/g, ' ')}
                           </span>
+                          {block.shared_load && <span className="text-xs text-brand">· same weight throughout</span>}
                           {!isEMOMBlock(block) && (
                             <>
                               {block.rounds > 1 && !isAMRAPBlock(block) && (

@@ -1,5 +1,6 @@
 import { SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { sharedLoadSummary } from '@/lib/sharedLoad';
 
 // Shared card shell for superset/EMOM/tabata block tracking: a header (block
 // label + round counter), a pill row listing every exercise in the block
@@ -7,6 +8,7 @@ import { cn } from '@/lib/utils';
 // actually differs between block types — tap-to-start vs. countdown timer),
 // and an optional "skip this block" link.
 export default function BlockPanel({ label, roundLabel, exercises, activeKey, onSelectExercise = null, onSkip, skipLabel, headerRight = null, children }) {
+  const sharedLoad = sharedLoadSummary(exercises);
   return (
     <div className="rounded-2xl border border-border p-4 mb-4 bg-card">
       {(label || roundLabel || headerRight) && (
@@ -18,6 +20,8 @@ export default function BlockPanel({ label, roundLabel, exercises, activeKey, on
           </div>
         </div>
       )}
+
+      {sharedLoad && <p className="text-xs font-medium text-brand text-center mb-3">{sharedLoad}</p>}
 
       {exercises && exercises.length > 1 && (
         <div className="flex flex-wrap justify-center gap-1.5 mb-3">
