@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { checkGarminSync } from '@/lib/garminAutoSync';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -102,6 +103,7 @@ export default function RecordResultForm({ workout, date, onBack, onRecorded }) 
         }
       }
       try { await supabase.functions.invoke('learnFromSessionFeedback', { body: { workout_session_id: session.id } }); } catch { /* best effort */ }
+      checkGarminSync(user);
       onRecorded(session);
     } catch {
       setError('Could not save your result. Please try again.');

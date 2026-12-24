@@ -59,6 +59,31 @@ test.describe('Watch activities on the dashboard', () => {
     await expect(page.getByText('Strength training')).toHaveCount(0);
   });
 
+  test('a plausible match is suggested, and No rules out that pair only', async ({ page }) => {
+    // A time nothing else has, so the seeded workout outranks the account's own.
+    const CLOCK = '2001-01-01T10:00:00.000Z';
+    const session = await service.from('workout_sessions')
+      .insert({ user_id: userId, date: iso(new Date()), status: 'completed', workout_name: 'E2E Suggested Workout', start_timestamp: CLOCK }).select('id').single();
+    if (session.error) throw new Error(session.error.message);
+    const pair = await service.from('garmin_activities').update({ type: 'cardio', start_time: CLOCK }).eq('user_id', userId).eq('activity_id', 2);
+    if (pair.error) throw new Error(pair.error.message);
+    try {
+      await login(page);
+      await page.goto('/');
+      const suggestion = page.getByTestId('watch-suggestion');
+      await expect(suggestion).toContainText('E2E Suggested Workout');
+      await suggestion.getByRole('button', { name: 'No', exact: true }).click();
+      // Another workout that day may be offered next, never the rejected one.
+      await expect(page.getByText('E2E Suggested Workout?')).toHaveCount(0);
+      const { data } = await service.from('garmin_activities')
+        .select('rejected_session_ids, session_id').eq('user_id', userId).eq('activity_id', 2).single();
+      expect(data).toEqual({ rejected_session_ids: [session.data.id], session_id: null });
+    } finally {
+      await service.from('workout_sessions').delete().eq('id', session.data.id);
+      await service.from('garmin_activities').update({ type: 'strength_training' }).eq('user_id', userId).eq('activity_id', 2);
+    }
+  });
+
   test('an unmatched recording shows as a simple card instead of rest', async ({ page }, info) => {
     await login(page);
     await page.goto('/');

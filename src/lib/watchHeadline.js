@@ -1,4 +1,4 @@
-import { activityFamily } from '../../supabase/functions/_shared/garminMatch';
+import { activityFamily } from '../../supabase/functions/_shared/garminMatch.ts';
 import { fmtDuration } from './duration';
 
 // On a linked run the watch measured time and distance, while the app's distance

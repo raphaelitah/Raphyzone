@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchActivities, workoutFamily } from '../../supabase/functions/_shared/garminMatch.ts';
+import { matchActivities, suggestMatches, workoutFamily } from '../../supabase/functions/_shared/garminMatch.ts';
 
 const session = (o) => ({ id: 's1', date: '2026-12-15', family: 'gym', start: null, ...o });
 const activity = (o) => ({ id: 1, date: '2026-12-15', type: 'strength_training', start: '2026-12-15T15:50:00Z', durationS: 3600, ...o });
@@ -31,6 +31,20 @@ describe('garmin activity matching', () => {
       [activity({ id: 2, start: '2026-12-15T05:00:00Z' }), activity()],
     );
     expect(links.map((l) => l.activityId)).toEqual([1]);
+  });
+
+  it('never repeats a rejected pair, but still matches another workout', () => {
+    const rejected = activity({ rejected: ['s1'] });
+    expect(matchActivities([session()], [rejected])).toEqual([]);
+    expect(suggestMatches([session()], [rejected]).size).toBe(0);
+    expect(matchActivities([session({ id: 's2' })], [rejected])).toHaveLength(1);
+  });
+
+  it('suggests what it will not link by itself', () => {
+    expect(suggestMatches([session()], [activity(), activity({ id: 2 })]).size).toBe(2);
+    expect(suggestMatches([session()], [activity({ type: 'cardio' })]).get(1)?.id).toBe('s1');
+    expect(suggestMatches([session()], [activity({ type: 'cycling' })]).size).toBe(0);
+    expect(suggestMatches([session({ family: 'run' })], [activity()]).size).toBe(0);
   });
 
   it('treats runs apart from gym work', () => {

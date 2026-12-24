@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { callGarmin } from '@/lib/garminAutoSync';
 import { supabase } from '@/lib/supabaseClient';
 
 async function loadGarmin(userId) {
@@ -16,15 +17,6 @@ async function loadGarmin(userId) {
   ]);
   if (conn.error) throw conn.error;
   return { connection: conn.data, latest: day.data };
-}
-
-async function callGarmin(body) {
-  const { data, error } = await supabase.functions.invoke('garminSync', { body });
-  if (error) {
-    const detail = await error.context?.json?.().catch(() => null);
-    throw new Error(detail?.error || error.message);
-  }
-  return data;
 }
 
 // Admin-only while the Garmin sync is being tried out.

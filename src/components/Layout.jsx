@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/AuthContext';
 import BottomNav from '@/components/BottomNav';
 import ActiveWorkoutBanner from '@/components/ActiveWorkoutBanner';
 import UpgradeSheet from '@/components/UpgradeSheet';
+import { useGarminAutoSync } from '@/hooks/useGarminAutoSync';
 import { useEntitlement } from '@/hooks/useEntitlement';
 import { onShowUpgrade } from '@/lib/entitlements';
 import { setWeekStartDay } from '@/lib/fitness';
@@ -13,6 +14,7 @@ import { toast } from '@/components/ui/use-toast';
 export default function Layout() {
   const { user } = useAuth();
   const location = useLocation();
+  useGarminAutoSync();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [upgrade, setUpgrade] = useState({ open: false, reason: 'ai' });

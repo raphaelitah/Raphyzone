@@ -2,18 +2,19 @@ import { matchActivities, workoutFamily } from './garminMatch.ts';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-// Loads what is still unlinked for one user and returns the automatic links.
-// `supabase` is a service-role client; nothing is written here.
-export async function findLinks(supabase: any, userId: string) {
+// Loads one user's unlinked recordings and the completed workouts they could
+// belong to. Used by the sync (service role) and by the app's suggestions.
+export async function loadCandidates(supabase: any, userId: string) {
   const must = ({ data, error }: any) => {
     if (error) throw new Error(error.message);
     return data ?? [];
   };
   const activities = must(await supabase.from('garmin_activities')
-    .select('activity_id, type, name, start_time, duration_s, session_id, link_status, local_start:raw->>startTimeLocal')
+    .select('activity_id, type, start_time, duration_s, session_id, link_status, rejected_session_ids, local_start:raw->>startTimeLocal')
     .eq('user_id', userId));
+  // 'unlinked' dates from before rejections were stored per workout.
   const open = activities.filter((a: any) => !a.session_id && a.link_status !== 'unlinked' && a.local_start);
-  if (!open.length) return { links: [], sessions: [], activities };
+  if (!open.length) return { sessions: [], activities: [] };
 
   const from = open.map((a: any) => a.local_start.slice(0, 10)).sort()[0];
   const taken = new Set(activities.map((a: any) => a.session_id).filter(Boolean));
@@ -30,9 +31,14 @@ export async function findLinks(supabase: any, userId: string) {
   ];
   const sub = new Map(workouts.flatMap((w: any) => [[w.id, w.sub_modality], [w.workout_id, w.sub_modality]]));
 
-  const links = matchActivities(
-    sessions.map((s: any) => ({ id: s.id, date: s.date, start: s.start_timestamp, family: workoutFamily(s.workout_name, sub.get(s.workout_id) ?? null) })),
-    open.map((a: any) => ({ id: a.activity_id, date: a.local_start.slice(0, 10), type: a.type, start: a.start_time, durationS: a.duration_s })),
-  );
-  return { links, sessions, activities };
+  return {
+    sessions: sessions.map((s: any) => ({ id: s.id, name: s.workout_name, date: s.date, start: s.start_timestamp, family: workoutFamily(s.workout_name, sub.get(s.workout_id) ?? null) })),
+    activities: open.map((a: any) => ({ id: a.activity_id, date: a.local_start.slice(0, 10), type: a.type, start: a.start_time, durationS: a.duration_s, rejected: a.rejected_session_ids ?? [] })),
+  };
+}
+
+// The automatic links. Nothing is written here.
+export async function findLinks(supabase: any, userId: string) {
+  const { sessions, activities } = await loadCandidates(supabase, userId);
+  return { links: matchActivities(sessions, activities) };
 }
