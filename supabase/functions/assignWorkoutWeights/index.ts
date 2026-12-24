@@ -416,8 +416,12 @@ Deno.serve(async (req: Request) => {
           } else {
             const fallback = MOVEMENT_PATTERN_FALLBACK[r.movement_pattern || ''];
             const fromCalPattern = fallback ? movementPatternToCalPattern[fallback.from] : null;
-            const fromRaw = fromCalPattern ? rawBaselineForCalPattern(fromCalPattern) : null;
-            baseline = fallback && fromRaw != null ? fromRaw * fallback.ratio : null;
+            // A two-dumbbell accessory starts from one dumbbell of a two-dumbbell
+            // press, not from the combined total the athlete calibrated.
+            const from = !fromCalPattern ? null
+              : (r.implement_count ?? 1) === 2 ? perImplementForCalPattern(fromCalPattern)
+              : rawBaselineForCalPattern(fromCalPattern);
+            baseline = fallback && from != null ? from * fallback.ratio : null;
           }
         }
         if (baseline == null || isNaN(baseline)) return { index: r.index, exercise_id: r.exercise_id, target_weight_kg: null };
