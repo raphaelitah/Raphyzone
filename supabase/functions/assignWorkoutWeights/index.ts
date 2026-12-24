@@ -4,6 +4,13 @@ import { getServiceClient } from '../_shared/supabaseAdmin.ts';
 import { corsHeaders } from '../_shared/cors.ts';
 import { ownedEquipmentSet, needsDumbbellEquivalent, dumbbellEquivalentFor } from '../_shared/equipmentSubstitution.ts';
 import { CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN } from '../_shared/calibrationPatterns.ts';
+import {
+  BARBELL_TOTAL_TO_DUMBBELL_PER_HAND,
+  barTotalForEquipment,
+  goalMultiplier,
+  repMultiplier,
+  weightFromHistory,
+} from '../_shared/weightFormula.ts';
 
 // Ported from base44/functions/assignWorkoutWeights. Assigns personalized target
 // weights (kg) to a workout's exercises — or to every workout in a weekly plan —
@@ -12,9 +19,10 @@ import { CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN } from '../_shared/calibrationP
 // plan generation: it only attaches weights, never changes structure.
 //
 // Deterministic (no LLM call) — this is a formula over structured inputs, not an
-// open-ended reasoning task: baseline (override or pattern calibration) scaled by
-// program-difficulty factor, rep-range adjustment, goal adjustment, and recent
-// feedback nudge, then clamped to the athlete's equipment max.
+// open-ended reasoning task. An exercise the athlete has logged a weight for (or
+// set one for) starts from that weight (weightFromHistory). Otherwise: pattern
+// calibration scaled by program-difficulty factor, rep-range adjustment, goal
+// adjustment, and recent feedback nudge. Both are clamped to the equipment max.
 //
 // Inputs:
 //   { weekly_plan_id }  -> process all workout entries, persist exercise_weights, return { plan }
@@ -48,9 +56,6 @@ const DUAL_DUMBBELL_CALIBRATION_EXERCISES = new Set([
   'Seated Dumbbell Press',
   'Dumbbell Bench Press',
 ]);
-
-// Flat dumbbell press per hand ≈ 0.4 × flat barbell press total (0.5 split × ~0.8 stability).
-const BARBELL_TOTAL_TO_DUMBBELL_PER_HAND = 0.4;
 
 function perImplementBaseline(calibrationExercise: string | undefined, weightKg: number): number {
   return DUAL_DUMBBELL_CALIBRATION_EXERCISES.has(calibrationExercise || '') ? weightKg / 2 : weightKg;
@@ -97,20 +102,6 @@ const MOVEMENT_PATTERN_FALLBACK: Record<string, { from: string; ratio: number }>
   'Jump / Plyometric': { from: 'Squat', ratio: 0.25 }, // weighted jumps load far lighter than a squat
   Mobility: { from: 'Horizontal Pull', ratio: 0.25 }, // loaded curls/extensions filed here
 };
-
-function avgReps(reps: string | number): number {
-  const nums = String(reps).split(/[-–]/).map((s) => parseFloat(s)).filter((x) => !isNaN(x));
-  if (!nums.length) return 8;
-  return nums.reduce((a, b) => a + b, 0) / nums.length;
-}
-
-function repMultiplier(reps: string | number): number {
-  const n = avgReps(reps);
-  if (n <= 6) return 1.1;
-  if (n <= 9) return 1.0;
-  if (n <= 12) return 0.9;
-  return 0.8;
-}
 
 function feedbackMultiplier(recent: { difficulty?: string }[] | undefined): number {
   if (!recent?.length) return 1.0;
@@ -251,6 +242,7 @@ Deno.serve(async (req: Request) => {
             position_in_block: positionInBlock,
             sets: setCount,
             reps,
+            prescription_type: be.prescription_type || null,
             // The prescribed load belongs to the original (kettlebell) exercise.
             current_load: !counterpart && be.load_value ? parseFloat(be.load_value) : null,
           });
@@ -279,6 +271,7 @@ Deno.serve(async (req: Request) => {
           dumbbell_substitutable: !!details.dumbbell_substitutable,
           sets: refRow?.sets || 3,
           reps: refRow?.reps || '8-12',
+          prescription_type: refRow?.prescription_type || null,
           current_load: null,
         });
       });
@@ -300,26 +293,22 @@ Deno.serve(async (req: Request) => {
       return Response.json({ exercise_weights: {} }, { headers: corsHeaders });
     }
 
-    // Recent feedback for these exercises.
+    // What the athlete has logged for these exercises, newest first.
     const recentByExercise: Record<string, any[]> = {};
     const { data: sessions } = await supabase
       .from('exercise_sessions')
-      .select('*')
+      .select('exercise_id, max_weight, difficulty, reps, skipped, created_date')
       .eq('user_id', user.id)
+      .in('exercise_id', [...loadedExerciseIds])
       .order('created_date', { ascending: false })
-      .limit(100);
+      .limit(500);
     (sessions || []).forEach((s: any) => {
-      if (loadedExerciseIds.has(s.exercise_id)) {
-        (recentByExercise[s.exercise_id] = recentByExercise[s.exercise_id] || []).push({
-          max_weight: s.max_weight,
-          difficulty: s.difficulty,
-        });
-      }
+      (recentByExercise[s.exercise_id] = recentByExercise[s.exercise_id] || []).push(s);
     });
 
     const calibration = (profile.strength_calibration || []).filter((c: any) => c.weight_kg);
-    const overrideMap: Record<string, number> = {};
-    (profile.exercise_weight_overrides || []).forEach((o: any) => { overrideMap[o.exercise_id] = o.weight_kg; });
+    const overrideMap: Record<string, any> = {};
+    (profile.exercise_weight_overrides || []).forEach((o: any) => { overrideMap[o.exercise_id] = o; });
 
     const factor = DIFFICULTY_FACTOR[profile.program_difficulty] ?? 1.0;
     const ws = profile.weight_setup || {};
@@ -363,20 +352,23 @@ Deno.serve(async (req: Request) => {
 
     // Starting load for an exercise taken straight from a calibration pattern. A
     // two-implement lift starts from one dumbbell, not the combined total the
-    // athlete calibrated; a single-load lift uses the number as entered.
-    const patternBaseline = (calPattern: string, implementCount: number | null | undefined): number | null =>
-      (implementCount ?? 1) === 2 ? perImplementForCalPattern(calPattern) : rawBaselineForCalPattern(calPattern);
+    // athlete calibrated; a single-load lift uses the number as entered. A
+    // barbell total is converted when the exercise is held in the hands.
+    const patternBaseline = (calPattern: string, row: any): number | null => {
+      const raw = (row.implement_count ?? 1) === 2 ? perImplementForCalPattern(calPattern) : rawBaselineForCalPattern(calPattern);
+      return raw == null ? null : barTotalForEquipment(raw, calibrationByCalPattern[calPattern]?.exercise, row.equipment);
+    };
 
     const weights = rows
       .filter((r) => r.requires_load)
       .map((r) => {
+        // The athlete's own numbers for this exercise need no difficulty, goal or
+        // fatigue scaling, and no implement normalization.
+        const fromHistory = weightFromHistory(recentByExercise[r.exercise_id], overrideMap[r.exercise_id], r.reps, r.prescription_type);
+        if (fromHistory != null) return { index: r.index, exercise_id: r.exercise_id, target_weight_kg: fromHistory };
+
         let baseline: number | null = null;
-        if (overrideMap[r.exercise_id] != null) {
-          // Per-exercise overrides are entered by the athlete for that specific
-          // exercise (not a shared calibration benchmark), so no implement
-          // normalization applies.
-          baseline = overrideMap[r.exercise_id];
-        } else if (r.benchmark_pattern) {
+        if (r.benchmark_pattern) {
           // Exercise-level override: derive from a specific calibration pattern
           // at its own per-implement ratio, rather than trusting its movement_pattern label.
           let perImplement = perImplementForCalPattern(r.benchmark_pattern);
@@ -409,13 +401,13 @@ Deno.serve(async (req: Request) => {
           baseline = perImplement != null ? perImplement * (r.benchmark_ratio ?? 1) : null;
         } else {
           const calPattern = movementPatternToCalPattern[r.movement_pattern || ''];
-          const direct = calPattern ? patternBaseline(calPattern, r.implement_count) : null;
+          const direct = calPattern ? patternBaseline(calPattern, r) : null;
           if (direct != null) {
             baseline = direct;
           } else {
             const fallback = MOVEMENT_PATTERN_FALLBACK[r.movement_pattern || ''];
             const fromCalPattern = fallback ? movementPatternToCalPattern[fallback.from] : null;
-            const from = fromCalPattern ? patternBaseline(fromCalPattern, r.implement_count) : null;
+            const from = fromCalPattern ? patternBaseline(fromCalPattern, r) : null;
             baseline = fallback && from != null ? from * fallback.ratio : null;
           }
         }
@@ -423,8 +415,8 @@ Deno.serve(async (req: Request) => {
         const isRepeatedInWorkout = occurrenceCountByWorkoutExercise[`${r.workoutEntityId}::${r.exercise_id}`] > 1;
         const target = baseline
           * factor
-          * repMultiplier(r.reps)
-          * goalFactor
+          * repMultiplier(r.reps, r.prescription_type)
+          * goalMultiplier(goalFactor, r.reps, r.prescription_type)
           * feedbackMultiplier(recentByExercise[r.exercise_id])
           * (isRepeatedInWorkout ? 1.0 : fatigueMultiplier(r.block_type, r.position_in_block));
         return { index: r.index, exercise_id: r.exercise_id, target_weight_kg: target };

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { applySharedLoad, suggestedWeight } from '@/lib/sharedLoad';
+import { recalcPlanWeights } from '@/lib/weightRecalc';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
@@ -1424,6 +1425,7 @@ export default function WorkoutExecution() {
         return;
       }
       try { await supabase.functions.invoke('learnFromSessionFeedback', { body: { workout_session_id: sid } }); } catch {}
+      recalcPlanWeights(userRef.current?.id); // background: the rest of the week learns from what was lifted
       setCompletion('done');
     } catch {
       setCompletion('error');
