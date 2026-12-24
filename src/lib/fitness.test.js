@@ -17,6 +17,7 @@ import {
   isRunningExercise,
   averageSpeedKmh,
   formatSpeedKmh,
+  calibrationKey,
 } from './fitness';
 
 describe('workoutFormatMatches', () => {
@@ -194,5 +195,14 @@ describe('averageSpeedKmh / formatSpeedKmh', () => {
     expect(averageSpeedKmh(null, 1, 3600)).toBeNull();
     expect(averageSpeedKmh(5, 1, 0)).toBeNull();
     expect(formatSpeedKmh(null)).toBeNull();
+  });
+});
+
+describe('calibrationKey', () => {
+  it('maps a movement_pattern label or a key to the key, and nothing else', () => {
+    expect(calibrationKey('Hinge')).toBe('hinge');
+    expect(calibrationKey('Olympic / Power')).toBe('olympic_power');
+    expect(calibrationKey('hinge')).toBe('hinge');
+    expect(calibrationKey('Elbow Extension')).toBeNull();
   });
 });

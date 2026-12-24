@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { getUserFromRequest } from '../_shared/auth.ts';
 import { getServiceClient } from '../_shared/supabaseAdmin.ts';
 import { corsHeaders } from '../_shared/cors.ts';
+import { calibrationKey, CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN } from '../_shared/calibrationPatterns.ts';
 
 // Ported from base44/functions/learnFromSessionFeedback. Reviews a user's recent
 // tracked sessions (difficulty ratings + weights used) and proposes calibration /
@@ -15,7 +16,7 @@ import { corsHeaders } from '../_shared/cors.ts';
 const UPPER_BODY_PATTERNS = new Set(['push', 'pull', 'horizontal_push', 'horizontal_pull', 'vertical_push', 'vertical_pull', 'shoulder', 'arms', 'chest', 'back']);
 
 function isUpperBody(pattern: string | null): boolean {
-  return !!pattern && UPPER_BODY_PATTERNS.has(pattern.toLowerCase());
+  return !!pattern && UPPER_BODY_PATTERNS.has(pattern.toLowerCase().replace(/ /g, '_'));
 }
 
 // A signal's samples must skew consistently one way (not just a single outlier) to propose anything.
@@ -78,7 +79,8 @@ Deno.serve(async (req: Request) => {
       const d = r.created_date ? new Date(r.created_date) : null;
       if (!d) return;
       if (r.adjustment_type === 'pattern_baseline' && r.pattern) {
-        if (!lastRecDateByPattern[r.pattern] || d > lastRecDateByPattern[r.pattern]) lastRecDateByPattern[r.pattern] = d;
+        const key = calibrationKey(r.pattern);
+        if (key && (!lastRecDateByPattern[key] || d > lastRecDateByPattern[key])) lastRecDateByPattern[key] = d;
       } else if (r.exercise_id) {
         if (!lastRecDateByExercise[r.exercise_id] || d > lastRecDateByExercise[r.exercise_id]) lastRecDateByExercise[r.exercise_id] = d;
       }
@@ -101,7 +103,8 @@ Deno.serve(async (req: Request) => {
     const byPattern: Record<string, any[]> = {};
     Object.entries(byExercise).forEach(([exId, list]) => {
       const ex = exByCode[exId];
-      const pattern = ex?.movement_pattern || null;
+      // Patterns without a calibration question only get per-exercise recommendations.
+      const pattern = calibrationKey(ex?.movement_pattern);
       if (!pattern) return;
       const pCutoff = lastRecDateByPattern[pattern];
       list.forEach((s: any) => {
@@ -118,7 +121,7 @@ Deno.serve(async (req: Request) => {
     // eligible again once fresh post-resolution sessions provide a new signal.
     const stillPending = (existing || []).filter((r: any) => r.status === 'pending');
     const pendingExerciseKeys = new Set(stillPending.filter((r: any) => r.adjustment_type !== 'pattern_baseline').map((r: any) => r.exercise_id));
-    const pendingPatternKeys = new Set(stillPending.filter((r: any) => r.adjustment_type === 'pattern_baseline').map((r: any) => r.pattern));
+    const pendingPatternKeys = new Set(stillPending.filter((r: any) => r.adjustment_type === 'pattern_baseline').map((r: any) => calibrationKey(r.pattern)));
 
     // Only consider exercises/patterns with enough signal (>= 2 sessions).
     const exerciseSignals = Object.entries(byExercise)
@@ -182,6 +185,7 @@ Deno.serve(async (req: Request) => {
       const current = cal?.weight_kg ?? latestWeight(s.recent);
       if (current == null) continue;
       const repRef = s.recent[0];
+      const label = CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN[s.pattern];
       const suggested = nextWeight(current, proposal.direction, s.pattern, exByCode[repRef?.exercise_id]?.equipment);
       recommendations.push({
         adjustment_type: 'pattern_baseline',
@@ -193,10 +197,10 @@ Deno.serve(async (req: Request) => {
         new_weight_kg: suggested,
         reps: cal?.reps ?? 8,
         reason: proposal.signal === 'normal_streak'
-          ? `${s.pattern} sessions haven't felt hard or easy in a while — raising the baseline.`
+          ? `${label} sessions haven't felt hard or easy in a while — raising the baseline.`
           : proposal.direction === 'up'
-            ? `${s.pattern} sessions have consistently felt easy — raising the baseline.`
-            : `${s.pattern} sessions have consistently felt hard — lowering the baseline.`,
+            ? `${label} sessions have consistently felt easy — raising the baseline.`
+            : `${label} sessions have consistently felt hard — lowering the baseline.`,
         evidence: s.recent.map((r: any) => `${r.exercise_name}:${r.max_weight ?? '?'}kg/${r.difficulty}`).join(', '),
         confidence: proposal.confidence,
       });

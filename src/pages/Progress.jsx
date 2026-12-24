@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { Dumbbell, Flame, CheckCircle2, Sparkles, Trophy, Loader2, Footprints, Minus, Plus } from 'lucide-react';
-import { fmtDate, parseDate, mondayOf, fmtISO, DIFFICULTY_META, isRunningWorkout } from '@/lib/fitness';
+import { fmtDate, parseDate, mondayOf, fmtISO, DIFFICULTY_META, isRunningWorkout, calibrationKey, CALIBRATION_PATTERNS } from '@/lib/fitness';
 import { cn } from '@/lib/utils';
 import { recalcPlanWeights } from '@/lib/weightRecalc';
 import SessionDetailSheet from '@/components/SessionDetailSheet';
@@ -106,18 +106,20 @@ export default function Progress() {
     }).eq('id', rec.id);
     if (approved && profile) {
       try {
-        if (rec.adjustment_type === 'pattern_baseline' && rec.pattern) {
+        const patternKey = rec.adjustment_type === 'pattern_baseline' ? calibrationKey(rec.pattern) : null;
+        if (patternKey) {
           const cal = [...(profile.strength_calibration || [])];
-          const idx = cal.findIndex((c) => c.pattern === rec.pattern);
+          const idx = cal.findIndex((c) => c.pattern === patternKey);
           const entry = {
-            pattern: rec.pattern,
-            exercise: rec.exercise_name || (idx >= 0 ? cal[idx].exercise : rec.pattern),
+            pattern: patternKey,
+            // Keep the lift the athlete calibrated with: halving for dumbbells depends on it.
+            exercise: idx >= 0 ? cal[idx].exercise : rec.exercise_name,
             weight_kg: rec.new_weight_kg ?? rec.suggested_weight ?? (idx >= 0 ? cal[idx].weight_kg : null),
             reps: rec.reps ?? (idx >= 0 ? cal[idx].reps : 8),
           };
           if (idx >= 0) cal[idx] = entry; else cal.push(entry);
           await supabase.from('athlete_profiles').update({ strength_calibration: cal }).eq('id', profile.id);
-        } else if (rec.adjustment_type !== 'pattern_baseline') {
+        } else {
           const overrides = [...(profile.exercise_weight_overrides || [])];
           const idx = overrides.findIndex((o) => o.exercise_id === rec.exercise_id);
           const entry = {
@@ -220,7 +222,7 @@ export default function Progress() {
                 <div className="flex items-center justify-between mb-1">
                   <div className="min-w-0 pr-2">
                     <p className="font-medium truncate">{r.exercise_name}</p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">{r.adjustment_type === 'pattern_baseline' ? `Pattern baseline${r.pattern ? ' · ' + r.pattern : ''}` : 'Per-exercise override'}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">{r.adjustment_type === 'pattern_baseline' ? `Pattern baseline${r.pattern ? ' · ' + (CALIBRATION_PATTERNS.find((p) => p.key === calibrationKey(r.pattern))?.title || r.pattern) : ''}` : 'Per-exercise override'}</p>
                   </div>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand/10 text-brand shrink-0">{r.confidence}%</span>
                 </div>

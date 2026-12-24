@@ -130,6 +130,13 @@ export const CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN = {
   olympic_power: 'Olympic / Power',
 };
 
+// The calibration key for a pattern stored on a recommendation, which may be a
+// key or (older rows) a movement_pattern label. Null when it has no question.
+export function calibrationKey(pattern) {
+  const hit = Object.entries(CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN).find(([key, label]) => key === pattern || label === pattern);
+  return hit ? hit[0] : null;
+}
+
 // Loadable movement_pattern values that don't get their own calibration
 // question (keeping onboarding to the 7 patterns above) — instead, their
 // weight is derived from a related calibrated pattern's baseline, scaled by

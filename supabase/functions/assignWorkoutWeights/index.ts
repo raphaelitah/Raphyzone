@@ -3,6 +3,7 @@ import { getUserFromRequest } from '../_shared/auth.ts';
 import { getServiceClient } from '../_shared/supabaseAdmin.ts';
 import { corsHeaders } from '../_shared/cors.ts';
 import { ownedEquipmentSet, needsDumbbellEquivalent, dumbbellEquivalentFor } from '../_shared/equipmentSubstitution.ts';
+import { CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN } from '../_shared/calibrationPatterns.ts';
 
 // Ported from base44/functions/assignWorkoutWeights. Assigns personalized target
 // weights (kg) to a workout's exercises — or to every workout in a weekly plan —
@@ -31,19 +32,6 @@ const GOAL_FACTOR: Record<string, number> = {
   hypertrophy: 1.0,
   endurance: 0.9,
   general_fitness: 1.0,
-};
-
-// Maps a strength_calibration entry's pattern key (src/lib/fitness.js CALIBRATION_PATTERNS)
-// to the exercise catalog's movement_pattern label, so calibration baselines can be
-// matched against exercises.movement_pattern.
-const CALIBRATION_PATTERN_TO_MOVEMENT_PATTERN: Record<string, string> = {
-  squat: 'Squat',
-  hinge: 'Hinge',
-  horizontal_push: 'Horizontal Push',
-  vertical_push: 'Vertical Push',
-  horizontal_pull: 'Horizontal Pull',
-  vertical_pull: 'Vertical Pull',
-  olympic_power: 'Olympic / Power',
 };
 
 // strength_calibration.weight_kg is recorded as combined/total weight (see
