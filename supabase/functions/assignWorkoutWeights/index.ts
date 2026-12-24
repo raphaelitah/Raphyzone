@@ -342,14 +342,7 @@ Deno.serve(async (req: Request) => {
       return entry ? entry.weight_kg : null;
     };
     // Per-implement baseline (kg) for a calibration pattern key, or null if uncalibrated.
-    // Only used by the benchmark_pattern override path below: that path derives a
-    // *different* exercise's baseline via a ratio calibrated against a per-implement
-    // number, so it needs the halving. The direct movement_pattern match and the
-    // generic MOVEMENT_PATTERN_FALLBACK table both assume "this exercise's baseline
-    // is the same number the athlete calibrated" (their historical, still-correct
-    // behavior) — halving there would incorrectly shrink e.g. a barbell Strict Press
-    // baseline just because this athlete's Vertical Push calibration happened to be
-    // a two-dumbbell exercise.
+    // Halved only when the athlete calibrated with two dumbbells.
     const perImplementForCalPattern = (calPattern: string): number | null => {
       const entry = calibrationByCalPattern[calPattern];
       if (!entry) return null;
@@ -367,6 +360,12 @@ Deno.serve(async (req: Request) => {
       const key = `${r.workoutEntityId}::${r.exercise_id}`;
       occurrenceCountByWorkoutExercise[key] = (occurrenceCountByWorkoutExercise[key] || 0) + 1;
     });
+
+    // Starting load for an exercise taken straight from a calibration pattern. A
+    // two-implement lift starts from one dumbbell, not the combined total the
+    // athlete calibrated; a single-load lift uses the number as entered.
+    const patternBaseline = (calPattern: string, implementCount: number | null | undefined): number | null =>
+      (implementCount ?? 1) === 2 ? perImplementForCalPattern(calPattern) : rawBaselineForCalPattern(calPattern);
 
     const weights = rows
       .filter((r) => r.requires_load)
@@ -410,17 +409,13 @@ Deno.serve(async (req: Request) => {
           baseline = perImplement != null ? perImplement * (r.benchmark_ratio ?? 1) : null;
         } else {
           const calPattern = movementPatternToCalPattern[r.movement_pattern || ''];
-          const direct = calPattern ? rawBaselineForCalPattern(calPattern) : null;
+          const direct = calPattern ? patternBaseline(calPattern, r.implement_count) : null;
           if (direct != null) {
             baseline = direct;
           } else {
             const fallback = MOVEMENT_PATTERN_FALLBACK[r.movement_pattern || ''];
             const fromCalPattern = fallback ? movementPatternToCalPattern[fallback.from] : null;
-            // A two-dumbbell accessory starts from one dumbbell of a two-dumbbell
-            // press, not from the combined total the athlete calibrated.
-            const from = !fromCalPattern ? null
-              : (r.implement_count ?? 1) === 2 ? perImplementForCalPattern(fromCalPattern)
-              : rawBaselineForCalPattern(fromCalPattern);
+            const from = fromCalPattern ? patternBaseline(fromCalPattern, r.implement_count) : null;
             baseline = fallback && from != null ? from * fallback.ratio : null;
           }
         }
