@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
 
 // Renders the real sheet against a session shaped like a real one: a four-block
 // workout where three exercises were added mid-session, some results were saved,
@@ -63,7 +63,7 @@ vi.mock('@/hooks/useGarminSession', () => ({ useGarminSession: () => ({}) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: (t) => builder(t), rpc: vi.fn() } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ isPremium: true }) }));
-vi.mock('recharts', () => ({}));
+vi.mock('recharts', () => Object.fromEntries(['LineChart', 'Line', 'XAxis', 'YAxis', 'ResponsiveContainer', 'Tooltip', 'Legend'].map((n) => [n, () => null])));
 
 const { default: SessionDetailSheet } = await import('./SessionDetailSheet');
 
@@ -87,5 +87,32 @@ describe('SessionDetailSheet', () => {
     await waitFor(() => expect(screen.getByText(/Saved as/)).not.toBeNull());
     expect(screen.getByText(/Pull \(Back \+ Biceps\) \+ Chest/)).not.toBeNull();
     expect(screen.queryByRole('button', { name: /save as custom workout/i })).toBeNull();
+  });
+
+  it('lists past sessions with distance, and opens the one tapped with a way back', async () => {
+    const run = (id, date) => ({ id, user_id: 'u1', workout_id: 'w-run', workout_name: 'Easy Run', date, status: 'completed' });
+    const first = run('h1', '2026-11-01');
+    const second = run('h2', '2026-11-08');
+    tables.workout_sessions.push(first, second);
+    tables.exercise_sessions.push(
+      { id: 'x1', workout_session_id: 'h1', exercise_id: 'EX_RUN', exercise_name: 'Run', distance_km: 0.3, sets: 4 },
+      { id: 'x2', workout_session_id: 'h2', exercise_id: 'EX_RUN', exercise_name: 'Run', distance_km: 7, sets: 1 },
+    );
+    tables.garmin_activities = [{ session_id: 'h2', type: 'running', duration_s: 2400, distance_m: 7150 }];
+    render(<SessionDetailSheet session={second} open onOpenChange={() => {}} />);
+    await waitFor(() => expect(screen.getAllByTestId('history-session')).toHaveLength(2));
+    const [latest, earlier] = screen.getAllByTestId('history-session');
+    expect(latest.textContent).toContain('7.15 km');
+    expect(latest.textContent).toContain('Viewing');
+    expect(earlier.textContent).toContain('1.2 km');
+    expect(earlier.textContent).toContain('1 exercise');
+    expect(earlier.textContent).not.toContain('1 exercises');
+
+    fireEvent.click(earlier);
+    const back = await screen.findByRole('button', { name: /back to 08\/11\/2026/i });
+    await waitFor(() => expect(screen.getAllByTestId('history-session')[1].textContent).toContain('Viewing'));
+
+    fireEvent.click(back);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /back to/i })).toBeNull());
   });
 });

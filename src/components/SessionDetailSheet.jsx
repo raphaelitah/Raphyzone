@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import DurationInput from '@/components/DurationInput';
 import { fmtDuration } from '@/lib/duration';
 import { supabase } from '@/lib/supabaseClient';
@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, Legend } from 'recharts';
-import { Clock, Loader2, Pencil, Save, Watch } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Loader2, Pencil, Save, Watch } from 'lucide-react';
 import { parseISO, format } from 'date-fns';
 import { DIFFICULTY_META, isRunningExercise, averageSpeedKmh, formatSpeedKmh } from '@/lib/fitness';
 import { cn } from '@/lib/utils';
@@ -38,10 +38,20 @@ function modeDifficulty(arr) {
   return Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0] || 'normal';
 }
 
-export default function SessionDetailSheet({ session, open, onOpenChange, editable = false, onSaved = null }) {
+// Distance is logged per set, so a session's total repeats it for each one.
+function sessionDistanceLabel(exerciseSessions) {
+  const km = (exerciseSessions || []).reduce((sum, es) => sum + (es.skipped ? 0 : (Number(es.distance_km) || 0) * (es.sets || 1)), 0);
+  return km > 0 ? `${Number(km.toFixed(2))} km` : null;
+}
+
+export default function SessionDetailSheet({ session: openedSession, open, onOpenChange, editable = false, onSaved = null }) {
   const { toast } = useToast();
   const { user } = useAuth();
   const { isPremium } = useEntitlement();
+  // Another day picked from the history list, shown in place of the one the sheet was opened on.
+  const [picked, setPicked] = useState(null);
+  const session = picked && picked.fromId === openedSession?.id ? picked.session : openedSession;
+  const contentRef = useRef(null);
   const watch = watchHeadline(useGarminSession(session?.id, session?.date).data?.linked);
   const [sourceWorkout, setSourceWorkout] = useState(null);
   const [savingCustom, setSavingCustom] = useState(false); // the name form is open
@@ -63,8 +73,17 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
   const [blockExercisesByBlock, setBlockExercisesByBlock] = useState({});
 
   useEffect(() => {
-    if (!open) { setEditing(false); setDrafts({}); setSavingCustom(false); setSavedCustom(null); }
+    if (!open) { setEditing(false); setDrafts({}); setSavingCustom(false); setSavedCustom(null); setPicked(null); }
   }, [open]);
+
+  const show = (next) => {
+    setEditing(false);
+    setDrafts({});
+    setSavingCustom(false);
+    setSavedCustom(null);
+    setPicked(next.id === openedSession.id ? null : { fromId: openedSession.id, session: next });
+    contentRef.current?.scrollTo?.({ top: 0 });
+  };
 
   useEffect(() => {
     if (!open || !session) return;
@@ -129,6 +148,9 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
         const allEs = sessionIds.length
           ? (await supabase.from('exercise_sessions').select('*').in('workout_session_id', sessionIds)).data || []
           : [];
+        const watchRows = sessionIds.length
+          ? (await supabase.from('garmin_activities').select('session_id, type, duration_s, distance_m').in('session_id', sessionIds)).data || []
+          : [];
         if (!active) return;
 
         const esBySession = {};
@@ -136,7 +158,11 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
           (esBySession[es.workout_session_id] = esBySession[es.workout_session_id] || []).push(es);
         });
         const sortedSessions = allSessions.slice().sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-        setHistory(sortedSessions.map((s) => ({ session: s, exerciseSessions: esBySession[s.id] || [] })));
+        setHistory(sortedSessions.map((s) => ({
+          session: s,
+          exerciseSessions: esBySession[s.id] || [],
+          watch: watchHeadline(watchRows.find((a) => a.session_id === s.id)),
+        })));
 
         const exerciseMap = {};
         allEs.forEach((es) => {
@@ -304,8 +330,13 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
   return (
     <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-3xl max-h-[85dvh] overflow-y-auto">
+      <SheetContent ref={contentRef} side="bottom" className="rounded-t-3xl max-h-[85dvh] overflow-y-auto">
         <SheetHeader className="px-5 pt-5 pr-12">
+          {session.id !== openedSession.id && (
+            <button type="button" onClick={() => show(openedSession)} className="self-start inline-flex items-center gap-1 text-xs font-medium text-brand">
+              <ChevronLeft className="h-3.5 w-3.5" /> Back to {fmtDateDDMM(openedSession.date)}
+            </button>
+          )}
           <div className="flex items-start justify-between gap-2">
             <div>
               <SheetTitle className="text-xl text-left">{session.workout_name}</SheetTitle>
@@ -411,18 +442,29 @@ export default function SessionDetailSheet({ session, open, onOpenChange, editab
                 </div>
               </Card>
               <div className="mt-3 space-y-2">
-                {history.slice().reverse().map((h) => (
-                  <Card key={h.session.id} className="rounded-xl border-border p-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-muted-foreground">{fmtDateDDMM(h.session.date)}</p>
-                      <p className="text-[10px] text-muted-foreground">{h.exerciseSessions.length} exercises</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {sessionDurationSeconds(h.exerciseSessions) != null && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" />{fmtDuration(sessionDurationSeconds(h.exerciseSessions))}</span>}
-                      {h.session.overall_difficulty && <span className={cn('text-[10px] font-medium px-2 py-0.5 rounded-full', DIFFICULTY_META[h.session.overall_difficulty]?.color)}>{DIFFICULTY_META[h.session.overall_difficulty]?.label}</span>}
-                    </div>
-                  </Card>
-                ))}
+                {history.slice().reverse().map((h) => {
+                  const viewing = h.session.id === session.id;
+                  const seconds = sessionDurationSeconds(h.exerciseSessions);
+                  const time = h.watch?.time || (seconds != null ? fmtDuration(seconds) : null);
+                  const distance = h.watch?.distance || sessionDistanceLabel(h.exerciseSessions);
+                  const count = h.exerciseSessions.length;
+                  return (
+                    <button key={h.session.id} type="button" data-testid="history-session" aria-current={viewing || undefined} disabled={viewing || editing} onClick={() => show(h.session)} className="block w-full text-left">
+                      <Card className={cn('rounded-xl p-3 flex items-center justify-between gap-2', viewing ? 'border-brand bg-brand/5' : 'border-border')}>
+                        <div>
+                          <p className="text-xs text-muted-foreground">{fmtDateDDMM(h.session.date)}</p>
+                          <p className="text-[10px] text-muted-foreground">{count} {count === 1 ? 'exercise' : 'exercises'}{viewing ? ' · Viewing' : ''}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {distance && <span className="text-xs font-semibold">{distance}</span>}
+                          {time && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">{h.watch?.time ? <Watch className="h-3 w-3" aria-label="From your watch" /> : <Clock className="h-3 w-3" />}{time}</span>}
+                          {h.session.overall_difficulty && <span className={cn('text-[10px] font-medium px-2 py-0.5 rounded-full', DIFFICULTY_META[h.session.overall_difficulty]?.color)}>{DIFFICULTY_META[h.session.overall_difficulty]?.label}</span>}
+                          <ChevronRight className={cn('h-4 w-4 text-muted-foreground', viewing && 'invisible')} />
+                        </div>
+                      </Card>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
